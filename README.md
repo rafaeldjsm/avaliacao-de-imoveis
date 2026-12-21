@@ -20,16 +20,14 @@ reais e agora vira ferramenta web aberta para outros avaliadores.
 
 ### Fontes
 
-1. Artigo: [Aplicação do método bootstrap não paramétrico aliado à
-   regressão não linear na avaliação de imóveis
-   urbanos](https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/)
-   (Docsity). Trabalho relacionado do autor: o bootstrap não
-   paramétrico também foi o tema do seu trabalho no MBA em Perícia,
-   Auditoria e Gestão Ambiental do IPOG, aplicado à avaliação de
-   áreas em Unidades de Conservação.
+1. Artigo do MBA em Perícia, Auditoria e Gestão Ambiental do IPOG:
+   [Aplicação do Método Bootstrap não paramétrico na avaliação de
+   áreas em Unidades de Conservação](https://www.academia.edu/81312158/Aplicação_do_Método_Bootstrap_não_paramétrico_na_avaliação_de_áreas_em_Unidades_de_Conservação) (Academia.edu).
 2. Artigo publicado na [revista técnica do IBAPE-GO, 1ª edição,
    novembro/2022](https://ibape-go.com.br/2022/wp-content/uploads/2023/06/revista-tecnica-ibape-go-1a-edicao-11-2022-rev-06-2023.pdf)
    (rev. 06/2023), páginas 39–43. É dele o `exemplo_ibape.csv`.
+   O mesmo estudo também está no
+   [Docsity](https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/).
 3. Vídeo no YouTube, canal EstaTiDados: [Avaliação de Imóveis —
    Rafael de Jesus (Engenheiro IME/RJ)](https://youtu.be/NwL_MrTzg7w).
 
