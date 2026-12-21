@@ -13,8 +13,7 @@ direto com inferência estatística, nos princípios da **NBR 14653**
 ## História
 
 O RegLin nasceu quando seu autor, Rafael de Jesus Silva Monteiro,
-precisava fazer avaliações de imóveis na Conab **sem acesso aos softwares
-comerciais da área (SISDEA e SISREG)**. Começou como modelo em planilha
+precisava fazer avaliações de imóveis na Conab. Começou como modelo em planilha
 (Excel/LibreOffice), evoluiu para notebooks Python usados em avaliações
 reais e agora vira ferramenta web aberta para outros avaliadores.
 
