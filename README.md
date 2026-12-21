@@ -1,0 +1,110 @@
+# RegLin — avaliação de imóveis por regressão linear múltipla
+
+Ferramenta aberta de apoio à avaliação de imóveis pelo método comparativo
+direto com inferência estatística, nos princípios da **NBR 14653**
+(partes 1 e 2). Roda **inteiramente no navegador** do avaliador
+(Python via [Pyodide](https://pyodide.org), com numpy e scipy):
+**nenhum dado sai da máquina de quem avalia**.
+
+**Use online:** https://rafaeldjsm.github.io/reglin-avaliacao/
+(ative o GitHub Pages do repositório se o link ainda não responder:
+*Settings → Pages → Branch: main / (root) → Save*.)
+
+## História
+
+O RegLin nasceu quando seu autor, Rafael de Jesus Silva Monteiro,
+precisava fazer avaliações de imóveis na Conab **sem acesso aos softwares
+comerciais da área (SISDEA e SISREG)**. Começou como modelo em planilha
+(Excel/LibreOffice), evoluiu para notebooks Python usados em avaliações
+reais e agora vira ferramenta web aberta para outros avaliadores.
+
+O método de bootstrap que acompanha a ferramenta está descrito no artigo
+[Aplicação do método bootstrap não paramétrico aliado à regressão não
+linear na avaliação de imóveis urbanos](https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/),
+também publicado na revista técnica do IBAPE-GO
+([PDF](https://ibape-go.com.br/2022/wp-content/uploads/2023/06/revista-tecnica-ibape-go-1a-edicao-11-2022-rev-06-2023.pdf)),
+e apresentado em vídeo no canal EstaTiDados:
+[Avaliação de Imóveis — Rafael de Jesus (Engenheiro IME/RJ)](https://youtu.be/NwL_MrTzg7w).
+
+## Como usar
+
+1. Abra a página da ferramenta.
+2. Envie um CSV, cole os dados ou clique em **Usar exemplo sintético**
+   para testar sem arquivo.
+3. Clique em **Calcular**. Tudo é calculado no seu navegador.
+
+### Formato do CSV
+
+Primeira coluna: preço (ou valor unitário). Demais colunas: variáveis.
+Uma linha por dado de mercado e, na **última linha, o avaliando, com o
+preço vazio**:
+
+```csv
+preco,area,idade,padrao,distancia
+350000,180,10,2,4.0
+420000,220,5,3,2.5
+,180,10,2,4.0
+```
+
+Separador vírgula ou ponto e vírgula (neste caso, decimal com vírgula,
+como exporta o Excel em português). Variáveis qualitativas devem entrar
+já codificadas numericamente (por exemplo, padrão construtivo 1 a 3),
+com a codificação justificada no laudo.
+
+## Método
+
+- **Transformações de variáveis:** identidade, log, raiz quadrada e
+  inversa, para o preço e para cada variável. A busca de combinações é
+  **vetorizada** (tensor de desenhos + QR em lote com numpy), sem loop
+  sobre modelos.
+- **Critério de escolha:** menor erro fora da amostra (**PRESS**,
+  deixar-um-de-fora) na **escala original do preço**, com o R² ajustado
+  reportado ao lado. Escolher só pelo R² na escala transformada compara
+  réguas diferentes.
+- **Diagnósticos:** Shapiro-Wilk (normalidade), Durbin-Watson,
+  Breusch-Pagan (homocedasticidade), VIF (multicolinearidade), distância
+  de Cook, resíduos studentizados externos e alavancagem, calculados
+  com numpy/scipy (o statsmodels não roda completo no navegador).
+- **Micronumerosidade:** verificação de n ≥ 3(k+1), critério usual da
+  norma.
+- **Estimativa:** valor central do avaliando, intervalo de predição de
+  95% e **campo de arbítrio de ±15%**.
+- **Bootstrap:** intervalo percentil de 95% com 2.000 reamostras de
+  pares e **semente fixa** (reproduzível), para medir a incerteza vinda
+  da amostra sem depender só dos pressupostos do modelo linear.
+- **Saneamento:** dados atípicos são **sinalizados com o motivo**
+  (|studentizado| > 2,5 ou Cook > 4/n) e **nunca excluídos
+  automaticamente**. A decisão, registrada, é do avaliador.
+
+## Limitações declaradas
+
+- Máximo de **8 variáveis** nesta versão (a busca exaustiva testa
+  4^(k+1) combinações).
+- Sem gráficos de resíduos e sem testes que dependem do statsmodels.
+- Transformação escolhida por busca exaustiva tem risco de sobreajuste
+  à amostra; por isso o critério principal é o erro fora da amostra, e
+  a significância dos coeficientes deve ser lida depois da escolha, com
+  esse desconto.
+- **A ferramenta não substitui o juízo nem a responsabilidade técnica
+  do avaliador.** Grau de fundamentação, especificação das variáveis,
+  vistoria, saneamento e justificativa do campo de arbítrio continuam
+  sendo de quem assina o laudo.
+
+## Estrutura
+
+- `index.html` — página única, responsiva, sem dependências além do
+  Pyodide via CDN.
+- `reglin_core.py` — núcleo de cálculo (numpy/scipy), o mesmo código que
+  roda no navegador e fora dele: `python3 reglin_core.py` executa o
+  exemplo sintético e imprime os resultados em JSON.
+- `exemplo.csv` — amostra 100% sintética (40 dados fictícios + avaliando)
+  para testar sem arquivo próprio.
+
+No exemplo sintético, o modelo escolhido é preço em raiz quadrada com
+as variáveis em identidade, R² ajustado 0,9674 e valor estimado de
+R$ 92.296,77, idêntico ao do notebook RegLin melhorado que originou
+esta ferramenta.
+
+## Licença
+
+MIT (veja `LICENSE`). Rafael pode trocar a licença quando quiser.
