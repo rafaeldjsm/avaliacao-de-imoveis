@@ -101,6 +101,20 @@ com a codificação justificada no laudo.
   normalidade, então a leitura visual do avaliador é parte do método,
   não veredito automático. Histograma e tabela recalculam ao trocar
   de modelo.
+- **Heatmaps de correlação e de correlação parcial**, etapa central
+  da análise de multicolinearidade (Tabelas 3 e 4 do artigo do autor):
+  matrizes de Pearson entre preço e variáveis nas **escalas
+  transformadas do modelo escolhido** (transformação no rótulo),
+  desenhadas em SVG com escala divergente de -1 a +1, valor em cada
+  célula e moldura de destaque para |r| > 0,8 **entre variáveis
+  explicativas**, limiar usual de alerta. A correlação parcial é só
+  entre explicativas: relação líquida entre duas variáveis
+  controlando as demais explicativas, da inversa da matriz de
+  correlação das explicativas (controlar também o preço induziria
+  correlação espúria entre explicativas) — não é autocorrelação
+  temporal. Recalcula ao trocar de modelo e deve ser lida junto com
+  o VIF. No exemplo IBAPE-GO, maior correlação entre explicativas de
+  0,44 e maior parcial de 0,47, ambas abaixo de 0,8, como no artigo.
 - **Diagnósticos:** Shapiro-Wilk (normalidade), Durbin-Watson,
   Breusch-Pagan (homocedasticidade), VIF (multicolinearidade), distância
   de Cook, resíduos studentizados externos e alavancagem, calculados

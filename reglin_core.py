@@ -407,6 +407,76 @@ def bootstrap(y, x, avaliando, tipo_y, tipos_x):
     }
 
 
+LIMITE_CORRELACAO = 0.8
+
+
+def correlacoes(y, x, nome_y, nomes_x, tipo_y, tipos_x):
+    """Matrizes de correlação e de correlação parcial do modelo.
+
+    Etapa clássica da análise de multicolinearidade no método
+    linear (Tabelas 3 e 4 do artigo IBAPE-GO do autor): correlação
+    de Pearson entre preço e variáveis, nas escalas transformadas
+    do modelo escolhido, e correlação parcial entre as variáveis
+    controlando todas as demais. Não é autocorrelação temporal:
+    é a relação líquida entre duas variáveis, descontado o efeito
+    linear das outras, obtida da inversa da matriz de correlação,
+    r_parcial_ij = -P_ij / sqrt(P_ii * P_jj), com P = R^-1.
+
+    |r| acima de 0,8 entre explicativas é o limiar usual de alerta
+    de multicolinearidade adotado no artigo.
+    """
+    colunas = [transformar(y, tipo_y)]
+    rotulos = [f"{nome_y} ({tipo_y})"]
+    for j, tipo in enumerate(tipos_x):
+        colunas.append(transformar(x[:, j], tipo))
+        rotulos.append(f"{nomes_x[j]} ({tipo})")
+    matriz_dados = np.column_stack(colunas)
+    corr = np.corrcoef(matriz_dados, rowvar=False)
+    corr = np.clip(np.nan_to_num(corr, nan=0.0), -1.0, 1.0)
+    np.fill_diagonal(corr, 1.0)
+    # Parcial só entre explicativas, controlando as demais
+    # explicativas. Incluir o preço no controle induziria correlação
+    # espúria entre explicativas (efeito colisor) e falsearia o
+    # diagnóstico de multicolinearidade; é a leitura das Tabelas 3
+    # e 4 do artigo, em que nenhuma correlação passa de 0,8.
+    # Inversa (pseudo-inversa se singular, ex. variável constante
+    # ou combinação perfeita); parcial normalizada da inversa.
+    inversa = np.linalg.pinv(corr[1:, 1:])
+    diag = np.diag(inversa)
+    denominador = np.sqrt(np.outer(diag, diag))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        parcial = -inversa / denominador
+    parcial = np.clip(np.nan_to_num(parcial, nan=0.0), -1.0, 1.0)
+    np.fill_diagonal(parcial, 1.0)
+    rotulos_parcial = rotulos[1:]
+
+    def maior_fora_diagonal(matriz, rot, so_explicativas=False):
+        m = np.abs(matriz.copy())
+        np.fill_diagonal(m, 0.0)
+        if so_explicativas:
+            m[0, :] = 0.0
+            m[:, 0] = 0.0
+        i, j = np.unravel_index(int(np.argmax(m)), m.shape)
+        return {"valor": float(matriz[i, j]), "abs": float(m[i, j]),
+                "par": [rot[i], rot[j]]}
+
+    return {
+        "rotulos": rotulos,
+        "rotulos_parcial": rotulos_parcial,
+        "escala": "variáveis transformadas do modelo escolhido",
+        "limite_alerta": LIMITE_CORRELACAO,
+        "correlacao": [[float(v) for v in linha] for linha in corr],
+        "parcial": [[float(v) for v in linha] for linha in parcial],
+        "maior_correlacao_explicativas": maior_fora_diagonal(
+            corr, rotulos, so_explicativas=True),
+        "maior_parcial_explicativas": maior_fora_diagonal(
+            parcial, rotulos_parcial),
+        "maior_correlacao_geral": maior_fora_diagonal(corr, rotulos),
+        "maior_parcial_geral": maior_fora_diagonal(
+            parcial, rotulos_parcial),
+    }
+
+
 def _chave(modelo):
     return (modelo["tipo_y"], tuple(modelo["tipos_x"]))
 
@@ -538,6 +608,8 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "normalidade_frequencia": normalidade_frequencia,
         "padronizado_media": float(padronizado.mean()),
         "padronizado_desvio": float(padronizado.std(ddof=1)),
+        "correlacoes": correlacoes(
+            y, x, nome_y, nomes_x, melhor["tipo_y"], melhor["tipos_x"]),
     }
     return json.dumps(resultado, ensure_ascii=False)
 
