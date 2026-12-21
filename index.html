@@ -68,7 +68,7 @@
   <ul>
     <li>testa as combinações de transformação de variáveis (identidade, log, raiz quadrada e inversa, para o preço e para cada variável) de forma vetorizada, sem loop sobre modelos;</li>
     <li>ordena as combinações pelo <strong>R²</strong>, como se faz em avaliação, apresentando os melhores modelos em dois critérios: <strong>R² da estimativa</strong> (entre valor real e estimado, na escala original do preço) e <strong>R² da regressão</strong> (da linearização, na escala transformada). O modelo inicial é o de maior R² da estimativa, mas a escolha é discricionária do avaliador: clique em qualquer modelo da tabela para ver diagnósticos, gráficos, intervalo, campo de arbítrio e bootstrap recalculados;</li>
-    <li>mostra os gráficos do avaliador: resíduos studentizados, distância de Cook, aderência à normal (QQ-plot) e valor real contra estimado, com os dados sinalizados em destaque;</li>
+    <li>mostra os gráficos do avaliador: resíduos studentizados, distância de Cook, aderência à normal (QQ-plot e histograma dos resíduos padronizados com a curva normal teórica e a tabela de frequências, leitura visual importante porque a amostra pequena dificulta os testes formais de normalidade) e valor real contra estimado, com os dados sinalizados em destaque;</li>
     <li>apresenta coeficientes com significância e diagnósticos: normalidade dos resíduos (Shapiro-Wilk), Durbin-Watson, Breusch-Pagan, VIF, distância de Cook, resíduos studentizados e alavancagem;</li>
     <li>verifica a micronumerosidade usual da norma, n ≥ 3(k+1);</li>
     <li>estima o valor do avaliando com intervalo de predição de 95%, campo de arbítrio de ±15% e intervalo percentil por bootstrap (2.000 reamostras, semente fixa, reproduzível);</li>
@@ -90,6 +90,7 @@
   <textarea id="csv" placeholder="Ou cole aqui o conteúdo do CSV..."></textarea>
   <p>
     <button id="exemplo" class="secundario">Usar exemplo sintético</button>
+    <button id="exemplo-ibape" class="secundario">Usar exemplo do artigo IBAPE-GO</button>
     <button id="calcular">Calcular</button>
   </p>
   <p id="status">Carregando o ambiente Python no navegador (primeira vez pode levar alguns segundos)...</p>
@@ -130,6 +131,12 @@ document.getElementById('exemplo').addEventListener('click', () => {
   if (!pyodide) return;
   csvEl.value = pyodide.runPython('exemplo_csv()');
   statusEl.textContent = 'Exemplo sintético carregado (40 dados fictícios + avaliando). Clique em Calcular.';
+});
+document.getElementById('exemplo-ibape').addEventListener('click', async () => {
+  try {
+    csvEl.value = await (await fetch('exemplo_ibape.csv')).text();
+    statusEl.textContent = 'Exemplo do artigo IBAPE-GO carregado (15 dados publicados, anonimizados, + avaliando). Clique em Calcular.';
+  } catch (e) { statusEl.textContent = 'Não foi possível carregar o exemplo IBAPE: ' + e; }
 });
 const brl = v => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 const num = (v, casas=4) => Number(v).toLocaleString('pt-BR', {minimumFractionDigits:casas, maximumFractionDigits:casas});
@@ -195,6 +202,51 @@ function graficoSVG(titulo, pontos, rotuloX, rotuloY, opcoes = {}) {
   svg += '</svg>';
   return `<div class="grafico"><h3>${titulo}</h3>${svg}</div>`;
 }
+function histogramaSVG(valores, mu, sigma) {
+  // Histograma de densidade dos erros padronizados com a curva
+  // normal teórica N(0,1) sobreposta, como na Figura 2 do artigo.
+  const L = 360, A = 260, m = {e:52, d:12, t:22, b:38};
+  const n = valores.length;
+  const nClasses = Math.max(5, Math.ceil(Math.sqrt(n)));
+  let v0 = Math.min(...valores, -2.5), v1 = Math.max(...valores, 2.5);
+  const largura = (v1 - v0) / nClasses;
+  const contagens = new Array(nClasses).fill(0);
+  for (const v of valores) {
+    let i = Math.floor((v - v0) / largura);
+    if (i >= nClasses) i = nClasses - 1;
+    if (i < 0) i = 0;
+    contagens[i]++;
+  }
+  const densidades = contagens.map(c => c / (n * largura));
+  const normal = x => Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
+  const y1 = Math.max(...densidades, normal(0)) * 1.12;
+  const X = v => m.e + (v - v0) / (v1 - v0) * (L - m.e - m.d);
+  const Y = v => A - m.b - v / y1 * (A - m.t - m.b);
+  const fmt = v => Number(v).toLocaleString('pt-BR', {maximumFractionDigits: 2});
+  let svg = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="Histograma de resíduos padronizados">`;
+  svg += `<text x="${L/2}" y="13" font-size="10" text-anchor="middle" fill="#1d2733">μ = ${fmt(mu)} &nbsp; σ = ${fmt(sigma)}</text>`;
+  svg += `<line x1="${m.e}" y1="${A-m.b}" x2="${L-m.d}" y2="${A-m.b}" stroke="#999"/>`;
+  svg += `<line x1="${m.e}" y1="${m.t}" x2="${m.e}" y2="${A-m.b}" stroke="#999"/>`;
+  for (let i = 0; i < nClasses; i++) {
+    const xa = X(v0 + i * largura), xb = X(v0 + (i + 1) * largura);
+    svg += `<rect x="${xa}" y="${Y(densidades[i])}" width="${Math.max(xb - xa - 1, 1)}" height="${A - m.b - Y(densidades[i])}" fill="#166534" fill-opacity="0.65"><title>${contagens[i]} dado(s)</title></rect>`;
+  }
+  let caminho = '';
+  for (let i = 0; i <= 80; i++) {
+    const x = v0 + (v1 - v0) * i / 80;
+    caminho += `${i === 0 ? 'M' : 'L'}${X(x).toFixed(1)},${Y(normal(x)).toFixed(1)} `;
+  }
+  svg += `<path d="${caminho}" fill="none" stroke="#b91c1c" stroke-dasharray="5 4"/>`;
+  for (const v of [-2, -1, 0, 1, 2])
+    if (v >= v0 && v <= v1)
+      svg += `<text x="${X(v)}" y="${A-m.b+15}" font-size="9" text-anchor="middle" fill="#5a6a7a">${fmt(v)}</text>`;
+  for (const v of [0, y1 / 2, y1 / 1.12])
+    svg += `<text x="${m.e-4}" y="${Y(v)+3}" font-size="9" text-anchor="end" fill="#5a6a7a">${fmt(v)}</text>`;
+  svg += `<text x="${(L+m.e)/2}" y="${A-4}" font-size="10" text-anchor="middle" fill="#1d2733">Erros Padronizados</text>`;
+  svg += `<text x="12" y="${A/2}" font-size="10" text-anchor="middle" fill="#1d2733" transform="rotate(-90 12 ${A/2})">Probabilidade (densidade)</text>`;
+  svg += '</svg>';
+  return `<div class="grafico"><h3>Histograma de resíduos padronizados</h3>${svg}</div>`;
+}
 function mostrar(r, rolar = true) {
   const d = r.diagnosticos, e = r.estimativa, b = r.bootstrap, g = r.graficos;
   const transformacoes = r.nomes_x.map((nome, i) => `${nome}: ${r.modelo.tipos_x[i]}`).join('; ');
@@ -236,7 +288,12 @@ function mostrar(r, rolar = true) {
                {x: Math.max(...g.qq_teorico), y: Math.max(...g.qq_teorico)}]}) +
     graficoSVG('Valor real × estimado', pts(g.estimado, g.real, dados),
       'Valor estimado (R$)', 'Valor real (R$)',
-      {linha: [{x: minRE, y: minRE}, {x: maxRE, y: maxRE}]});
+      {linha: [{x: minRE, y: minRE}, {x: maxRE, y: maxRE}]}) +
+    histogramaSVG(g.residuo_padronizado, r.padronizado_media, r.padronizado_desvio);
+  const freqNormal = '<table><tr><th>Intervalo</th><th>Curva normal</th><th>Modelo</th><th>Leitura</th></tr>' +
+    r.normalidade_frequencia.map(f =>
+      `<tr><td>${f.intervalo}</td><td>${num(f.curva_normal_min,0)} a ${num(f.curva_normal_max,0)}%</td><td>${num(f.observado_percentual,2)}%</td><td>${f.dentro_da_faixa ? 'dentro da faixa' : 'fora da faixa'}</td></tr>`).join('') +
+    '</table>';
   document.getElementById('saida').innerHTML = `
     <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; ${r.combinacoes_avaliadas} combinações de transformações avaliadas. Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
     <h3>Modelos com maior R²: escolha do avaliador</h3>
@@ -254,6 +311,9 @@ function mostrar(r, rolar = true) {
     <h3>Gráficos do avaliador</h3>
     <p class="legenda">Pontos vermelhos: dados sinalizados para saneamento. Passe o cursor sobre um ponto para ver o número do dado. Linha tracejada verde: referência (diagonal); vermelha: zero nos resíduos e limite 4/n em Cook.</p>
     <div class="graficos">${graficos}</div>
+    <h3>Aderência à normal pela distribuição de frequência</h3>
+    <p>Amostra pequena dificulta os testes formais de normalidade; por isso o histograma dos resíduos padronizados, com a curva normal teórica, e esta tabela são leitura visual do avaliador, não veredito automático.</p>
+    ${freqNormal}
     <h3>Coeficientes</h3>
     <table><tr><th>Termo</th><th>Coeficiente</th><th>Erro-padrão</th><th>t</th><th>p-valor</th></tr>${coeficientes}</table>
     <h3>Diagnósticos</h3>

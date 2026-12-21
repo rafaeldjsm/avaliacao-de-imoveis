@@ -69,8 +69,18 @@ com a codificação justificada no laudo.
   discricionária do avaliador, registrada no laudo.
 - **Gráficos do avaliador**, desenhados em SVG no navegador, sem
   biblioteca: resíduos studentizados × estimado, distância de Cook
-  por dado (com o limite 4/n), aderência à normal (QQ-plot) e valor
-  real × estimado, com os dados sinalizados em destaque.
+  por dado (com o limite 4/n), aderência à normal (QQ-plot e
+  **histograma dos resíduos padronizados** — resíduo dividido pelo
+  erro-padrão da regressão — com a curva normal teórica N(0,1)
+  sobreposta, μ e σ exibidos) e valor real × estimado, com os dados
+  sinalizados em destaque. Junto ao histograma, a **tabela de
+  aderência pela distribuição de frequência** (intervalos
+  [-1;+1], [-1,64;+1,64] e [-1,96;+1,96] contra as faixas da curva
+  normal 63–73%, 85–95% e 95–100%), como na Figura 2/Tabela 3 do
+  artigo do autor: amostra pequena dificulta os testes formais de
+  normalidade, então a leitura visual do avaliador é parte do método,
+  não veredito automático. Histograma e tabela recalculam ao trocar
+  de modelo.
 - **Diagnósticos:** Shapiro-Wilk (normalidade), Durbin-Watson,
   Breusch-Pagan (homocedasticidade), VIF (multicolinearidade), distância
   de Cook, resíduos studentizados externos e alavancagem, calculados
@@ -111,6 +121,20 @@ com a codificação justificada no laudo.
   exemplo sintético e imprime os resultados em JSON.
 - `exemplo.csv` — amostra 100% sintética (40 dados fictícios + avaliando)
   para testar sem arquivo próprio.
+- `exemplo_ibape.csv` — os 15 dados (anonimizados) publicados na
+  Tabela 1 do artigo do autor na revista técnica do IBAPE-GO, 1ª
+  edição (2022), imóvel em Goiânia-GO, com o avaliando na última
+  linha; crédito: Rafael de Jesus Silva Monteiro, artigo citado
+  acima. Serve de teste de reprodução: o modelo de maior R² da
+  estimativa reproduz a equação do artigo (unitário em log;
+  localização em raiz, área do lote em inversa, esquina em
+  identidade, distância em log), valor unitário estimado de
+  R$ 2.004,63/m², campo de arbítrio de R$ 1.703,94 a R$ 2.305,33/m²
+  e frequências de normalidade de 80,00% / 93,33% / 93,33%, como
+  publicados. O bootstrap da ferramenta é o linear percentil de 95%
+  com 2.000 reamostras e semente fixa; o do artigo é o não linear
+  com 5.000 reamostras e intervalo de 80%, por isso os intervalos
+  diferem.
 
 No exemplo sintético, o modelo padrão (maior R² da estimativa,
 0,9733; R² da regressão 0,9708; R² ajustado 0,9674) é preço em raiz

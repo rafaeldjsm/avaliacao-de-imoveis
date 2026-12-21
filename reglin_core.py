@@ -268,11 +268,16 @@ def ajustar(y, x, tipo_y, tipos_x):
         b, *_ = np.linalg.lstsq(outras, X[:, j], rcond=None)
         r2j = 1 - float(((X[:, j] - outras @ b) ** 2).sum()) / \
             float(((X[:, j] - X[:, j].mean()) ** 2).sum())
-        vif.append(float(1 / (1 - r2j)) if r2j < 1 else math.inf)
+        vif.append(float(1 / (1 - r2j)) if r2j < 1 - 1e-12 else math.inf)
     return {
         "beta": beta, "se": se, "t": tval, "p": pval, "s": math.sqrt(s2),
         "gl": gl, "xtx_inv": xtx_inv, "r2": r2, "r2_ajustado": r2a,
-        "f_p": f_p, "residuo": residuo, "alavancagem": alavancagem,
+        "f_p": f_p, "residuo": residuo,
+        # Erro padronizado do artigo/laudo: resíduo / erro-padrão da
+        # regressão (s). É o do histograma de aderência à normal;
+        # difere do studentizado externo, usado no saneamento.
+        "padronizado": residuo / math.sqrt(s2),
+        "alavancagem": alavancagem,
         "studentizado": studentizado, "cook": cook,
         "diagnosticos": {
             "r2_ajustado": r2a, "f_p_valor": f_p,
@@ -319,7 +324,8 @@ def bootstrap(y, x, avaliando, tipo_y, tipos_x):
             ajuste = ajustar(y[idx], x[idx], tipo_y, tipos_x)
             valores.append(
                 estimar(ajuste, avaliando, tipo_y, tipos_x)["valor_estimado"])
-        except (ValueError, np.linalg.LinAlgError):
+        except (ValueError, ZeroDivisionError, FloatingPointError,
+                np.linalg.LinAlgError):
             continue
     valores = np.array([v for v in valores if math.isfinite(v)])
     return {
@@ -407,6 +413,8 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "estimado": [float(v) for v in estimado_original],
         "residuo_studentizado": [
             float(v) for v in ajuste["studentizado"]],
+        "residuo_padronizado": [
+            float(v) for v in ajuste["padronizado"]],
         "cook": [float(v) for v in ajuste["cook"]],
         "limite_cook": limite_cook,
         "sinalizados": [s["dado"] for s in sinalizados],
@@ -415,6 +423,23 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
             float(ajuste["studentizado"][i]) for i in ordem],
         "qq_dados": [int(i + 1) for i in ordem],
     }
+    # Aderência à normal pela distribuição de frequência, como na
+    # Tabela 3 do artigo IBAPE-GO: leitura visual/tabular porque a
+    # amostra pequena dificulta os testes formais de normalidade.
+    padronizado = ajuste["padronizado"]
+    normalidade_frequencia = []
+    for limite, faixa_normal in ((1.0, (63.0, 73.0)),
+                                 (1.64, (85.0, 95.0)),
+                                 (1.96, (95.0, 100.0))):
+        observado = 100.0 * float(np.mean(np.abs(padronizado) <= limite))
+        normalidade_frequencia.append({
+            "intervalo": f"[-{limite:.2f};+{limite:.2f}]".replace(".", ","),
+            "curva_normal_min": faixa_normal[0],
+            "curva_normal_max": faixa_normal[1],
+            "observado_percentual": observado,
+            "dentro_da_faixa": bool(
+                faixa_normal[0] <= observado <= faixa_normal[1]),
+        })
     resultado = {
         "n": n, "k": k, "nome_y": nome_y, "nomes_x": nomes_x,
         "micronumerosidade_ok": bool(n >= 3 * (k + 1)),
@@ -435,6 +460,9 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "estimativa": estimativa,
         "bootstrap": boot,
         "graficos": graficos,
+        "normalidade_frequencia": normalidade_frequencia,
+        "padronizado_media": float(padronizado.mean()),
+        "padronizado_desvio": float(padronizado.std(ddof=1)),
     }
     return json.dumps(resultado, ensure_ascii=False)
 
