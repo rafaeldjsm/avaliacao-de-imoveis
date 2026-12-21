@@ -65,20 +65,48 @@ def exemplo_csv() -> str:
     log_preco = (10.6 + 0.0042 * area - 0.011 * idade
                  + 0.16 * padrao - 0.028 * distancia
                  + rng.normal(0, 0.09, n))
-    linhas = ["preco,area,idade,padrao,distancia"]
+    linhas = ["dado,preco,area,idade,padrao,distancia"]
     for i in range(n):
         linhas.append(
-            f"{math.exp(log_preco[i]):.10f},{area[i]:.10f},"
+            f"{i + 1},{math.exp(log_preco[i]):.10f},{area[i]:.10f},"
             f"{idade[i]:.10f},{float(padrao[i]):.1f},{distancia[i]:.10f}")
-    linhas.append(",180,10,2,4")  # avaliando: preço vazio, última linha
+    # Avaliando: identificador próprio, preço vazio, última linha.
+    linhas.append("avaliando,,180,10,2,4")
     return "\n".join(linhas)
 
 
-def ler_csv(texto: str):
-    """CSV: 1ª coluna é o preço; última linha, preço vazio, é o avaliando.
+# Cabeçalhos reconhecidos como numeração/identificação do registro.
+# É o costume da avaliação: cada dado tem número próprio, para o
+# avaliador saber exatamente qual registro foi sinalizado/retirado
+# no saneamento (outliers e influenciantes), sem depender da posição
+# da linha na planilha.
+CABECALHOS_ID = {
+    "dado", "dados", "id", "registro", "n", "nº", "no", "num",
+    "numero", "número", "#", "item", "amostra", "elemento",
+}
 
-    Aceita separador , ou ; e decimal com vírgula quando separador é ;.
-    Retorna (nomes, y, X, x_avaliando).
+
+def _normalizar_cabecalho(nome: str) -> str:
+    return nome.strip().lower().replace(" ", "_")
+
+
+def ler_csv(texto: str):
+    """Lê o CSV em um dos dois formatos aceitos.
+
+    Formato A, com numeração do registro (recomendado): a primeira
+    coluna identifica cada dado (cabeçalho dado/id/registro/n/# ou
+    valores não numéricos, ex. A1, A2), a segunda é o preço e as
+    demais são as variáveis. O identificador é preservado tal como
+    escrito e usado nos sinalizados, em Cook/resíduos e nos gráficos.
+
+    Formato B, sem numeração: a primeira coluna é o preço e as
+    demais são as variáveis; os dados são numerados 1..n na ordem
+    de entrada, e isso é declarado no resultado.
+
+    Nos dois formatos, a última linha é o avaliando, com o preço
+    vazio. Aceita separador , ou ; e decimal com vírgula quando o
+    separador é ;. Retorna (nome_y, nomes_x, y, X, x_avaliando,
+    ids, id_avaliando, numeracao).
     """
     texto = texto.strip().lstrip("\ufeff")
     if not texto:
@@ -90,6 +118,11 @@ def ler_csv(texto: str):
     cabecalho = [c.strip() for c in linhas[0]]
     if len(cabecalho) < 3:
         raise ValueError("CSV precisa de preço e ao menos 2 variáveis.")
+    corpo = linhas[1:]
+    if any(len(l) != len(cabecalho) for l in corpo):
+        raise ValueError("Linhas com número de colunas diferente do cabeçalho.")
+    if len(corpo) < 2:
+        raise ValueError("CSV sem amostra e avaliando.")
 
     def numero(celula: str):
         celula = celula.strip()
@@ -101,9 +134,47 @@ def ler_csv(texto: str):
                 else celula.replace(",", ".")
         return float(celula)
 
-    dados = [[numero(c) for c in l] for l in linhas[1:]]
-    if any(len(l) != len(cabecalho) for l in dados):
-        raise ValueError("Linhas com número de colunas diferente do cabeçalho.")
+    def eh_numero(celula: str) -> bool:
+        try:
+            return numero(celula) is not None
+        except ValueError:
+            return False
+
+    # Coluna de identificação: cabeçalho reconhecido ou primeira
+    # coluna com valores não numéricos na amostra (ex. A1, A2...).
+    # Sem isso, vale o formato antigo: primeira coluna é o preço.
+    tem_id = _normalizar_cabecalho(cabecalho[0]) in CABECALHOS_ID or \
+        any(not eh_numero(l[0]) for l in corpo[:-1])
+    if tem_id:
+        if len(cabecalho) < 4:
+            raise ValueError(
+                "Com coluna de identificação, o CSV precisa de "
+                "identificador, preço e ao menos 2 variáveis.")
+        ids = [l[0].strip() for l in corpo[:-1]]
+        id_avaliando = corpo[-1][0].strip() or "avaliando"
+        if any(not i for i in ids):
+            raise ValueError("Identificador de dado vazio na amostra.")
+        if len(set(ids)) != len(ids):
+            raise ValueError(
+                "Identificadores de dado repetidos: a numeração do "
+                "registro precisa ser única para o saneamento.")
+        nome_id = cabecalho[0]
+        cabecalho = cabecalho[1:]
+        corpo = [l[1:] for l in corpo]
+        numeracao = {"origem": "coluna", "nome_coluna": nome_id}
+    else:
+        ids = [str(i + 1) for i in range(len(corpo) - 1)]
+        id_avaliando = "avaliando"
+        numeracao = {"origem": "ordem", "nome_coluna": None}
+
+    try:
+        dados = [[numero(c) for c in l] for l in corpo]
+    except ValueError:
+        raise ValueError(
+            "Valor não numérico fora da coluna de identificação. "
+            "Se a primeira coluna for a numeração do dado, use "
+            "cabeçalho dado/id/registro; preço e variáveis devem "
+            "ser números.") from None
     if dados[-1][0] is not None:
         raise ValueError(
             "A última linha deve ser o avaliando, com o preço vazio.")
@@ -119,7 +190,7 @@ def ler_csv(texto: str):
         raise ValueError(
             "Máximo de 8 variáveis nesta versão (busca exaustiva 4^(k+1)).")
     return cabecalho[0], cabecalho[1:], arr[:, 0], arr[:, 1:], \
-        np.array(avaliando, dtype=float)
+        np.array(avaliando, dtype=float), ids, id_avaliando, numeracao
 
 
 def _candidatas(matriz: np.ndarray):
@@ -348,7 +419,8 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
     para o avaliador escolher com discricionariedade. `escolha` é
     JSON {"tipo_y": ..., "tipos_x": [...]} do modelo clicado.
     """
-    nome_y, nomes_x, y, x, avaliando = ler_csv(texto)
+    nome_y, nomes_x, y, x, avaliando, ids, id_avaliando, numeracao = \
+        ler_csv(texto)
     modelos, avaliadas = buscar(y, x)
     por_estimativa = sorted(
         modelos, key=lambda m: m["r2_estimativa"], reverse=True)
@@ -396,7 +468,7 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
                 f"Cook = {ajuste['cook'][i]:.3f} > 4/n = {limite_cook:.3f}")
         if motivos:
             sinalizados.append({
-                "dado": i + 1,
+                "dado": ids[i],
                 "studentizado": float(ajuste["studentizado"][i]),
                 "cook": float(ajuste["cook"][i]),
                 "alavancagem": float(ajuste["alavancagem"][i]),
@@ -421,7 +493,8 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "qq_teorico": [float(v) for v in stats.norm.ppf(quantis)],
         "qq_observado": [
             float(ajuste["studentizado"][i]) for i in ordem],
-        "qq_dados": [int(i + 1) for i in ordem],
+        "dados": list(ids),
+        "qq_dados": [ids[i] for i in ordem],
     }
     # Aderência à normal pela distribuição de frequência, como na
     # Tabela 3 do artigo IBAPE-GO: leitura visual/tabular porque a
@@ -442,6 +515,8 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         })
     resultado = {
         "n": n, "k": k, "nome_y": nome_y, "nomes_x": nomes_x,
+        "ids": list(ids), "id_avaliando": id_avaliando,
+        "numeracao": numeracao,
         "micronumerosidade_ok": bool(n >= 3 * (k + 1)),
         "combinacoes_avaliadas": avaliadas,
         "modelo": melhor,

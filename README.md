@@ -18,13 +18,20 @@ comerciais da área (SISDEA e SISREG)**. Começou como modelo em planilha
 (Excel/LibreOffice), evoluiu para notebooks Python usados em avaliações
 reais e agora vira ferramenta web aberta para outros avaliadores.
 
-O método de bootstrap que acompanha a ferramenta está descrito no artigo
-[Aplicação do método bootstrap não paramétrico aliado à regressão não
-linear na avaliação de imóveis urbanos](https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/),
-também publicado na revista técnica do IBAPE-GO
-([PDF](https://ibape-go.com.br/2022/wp-content/uploads/2023/06/revista-tecnica-ibape-go-1a-edicao-11-2022-rev-06-2023.pdf)),
-e apresentado em vídeo no canal EstaTiDados:
-[Avaliação de Imóveis — Rafael de Jesus (Engenheiro IME/RJ)](https://youtu.be/NwL_MrTzg7w).
+### Fontes
+
+1. Artigo: [Aplicação do método bootstrap não paramétrico aliado à
+   regressão não linear na avaliação de imóveis
+   urbanos](https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/)
+   (Docsity). Trabalho relacionado do autor: o bootstrap não
+   paramétrico também foi o tema do seu trabalho no MBA em Perícia,
+   Auditoria e Gestão Ambiental do IPOG, aplicado à avaliação de
+   áreas em Unidades de Conservação.
+2. Artigo publicado na [revista técnica do IBAPE-GO, 1ª edição,
+   novembro/2022](https://ibape-go.com.br/2022/wp-content/uploads/2023/06/revista-tecnica-ibape-go-1a-edicao-11-2022-rev-06-2023.pdf)
+   (rev. 06/2023), páginas 39–43. É dele o `exemplo_ibape.csv`.
+3. Vídeo no YouTube, canal EstaTiDados: [Avaliação de Imóveis —
+   Rafael de Jesus (Engenheiro IME/RJ)](https://youtu.be/NwL_MrTzg7w).
 
 ## Como usar
 
@@ -33,18 +40,33 @@ e apresentado em vídeo no canal EstaTiDados:
    para testar sem arquivo.
 3. Clique em **Calcular**. Tudo é calculado no seu navegador.
 
-### Formato do CSV
+### Formato do CSV e numeração dos dados
 
-Primeira coluna: preço (ou valor unitário). Demais colunas: variáveis.
-Uma linha por dado de mercado e, na **última linha, o avaliando, com o
-preço vazio**:
+Como é costume em avaliação, cada registro deve ter **numeração
+própria**, para o avaliador saber exatamente qual dado foi sinalizado
+ou retirado no saneamento (outliers e influenciantes), sem depender
+da posição da linha na planilha. Formato recomendado: **primeira
+coluna de identificação** (cabeçalho `dado`, `id`, `registro`, `n` ou
+`#`, ou identificadores como `A1`, `A2`), segunda coluna o preço (ou
+valor unitário), demais colunas as variáveis. O identificador é
+preservado tal como escrito e aparece nos dados sinalizados, na
+distância de Cook, nos resíduos e nos gráficos. Uma linha por dado de
+mercado e, na **última linha, o avaliando, com o preço vazio**:
 
 ```csv
-preco,area,idade,padrao,distancia
-350000,180,10,2,4.0
-420000,220,5,3,2.5
-,180,10,2,4.0
+dado,preco,area,idade,padrao,distancia
+1,350000,180,10,2,4.0
+2,420000,220,5,3,2.5
+avaliando,,180,10,2,4.0
 ```
+
+Também é aceito o formato **sem coluna de identificação** (primeira
+coluna é o preço: `preco,area,idade,padrao,distancia`, com o
+avaliando na última linha e preço vazio); nesse caso os dados são
+numerados **1..n na ordem de entrada**, e o resultado declara que a
+numeração veio da ordem das linhas. Identificadores repetidos são
+recusados: a numeração do registro precisa ser única para o
+saneamento ser verificável.
 
 Separador vírgula ou ponto e vírgula (neste caso, decimal com vírgula,
 como exporta o Excel em português). Variáveis qualitativas devem entrar
@@ -124,8 +146,10 @@ com a codificação justificada no laudo.
 - `exemplo_ibape.csv` — os 15 dados (anonimizados) publicados na
   Tabela 1 do artigo do autor na revista técnica do IBAPE-GO, 1ª
   edição (2022), imóvel em Goiânia-GO, com o avaliando na última
-  linha; crédito: Rafael de Jesus Silva Monteiro, artigo citado
-  acima. Serve de teste de reprodução: o modelo de maior R² da
+  linha; crédito: Rafael de Jesus Silva Monteiro, fonte 2 acima.
+  Os dados vêm numerados de 1 a 15 na coluna `dado`, como na
+  Tabela 1 do artigo; os maiores Cook são os dados 2, 5 e 10
+  (0,7315 / 0,4407 / 0,1148). Serve de teste de reprodução: o modelo de maior R² da
   estimativa reproduz a equação do artigo (unitário em log;
   localização em raiz, área do lote em inversa, esquina em
   identidade, distância em log), valor unitário estimado de

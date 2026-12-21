@@ -81,11 +81,13 @@
 </section>
 <section>
   <h2>Dados</h2>
-  <p>Formato do CSV: primeira coluna é o preço (ou valor unitário), as demais são as variáveis. Uma linha por dado de mercado e, na <strong>última linha, o avaliando, com o preço vazio</strong>. Separador vírgula ou ponto e vírgula (com decimal em vírgula). Exemplo:</p>
-  <p><code>preco,area,idade,padrao,distancia</code><br>
-     <code>350000,180,10,2,4.0</code><br>
-     <code>..., ..., ..., ..., ...</code><br>
-     <code>,180,10,2,4.0</code> ← avaliando</p>
+  <p><strong>Numeração dos dados:</strong> como é costume em avaliação, cada registro deve ter numeração própria, para você saber exatamente qual dado foi sinalizado ou retirado no saneamento (outliers e influenciantes), sem depender da posição da linha na planilha. Por isso o formato recomendado traz uma <strong>primeira coluna de identificação</strong> (cabeçalho <code>dado</code>, <code>id</code>, <code>registro</code>, <code>n</code> ou <code>#</code>, ou identificadores como <code>A1</code>, <code>A2</code>), seguida do preço (ou valor unitário) e das variáveis. O identificador é preservado tal como escrito e aparece nos dados sinalizados, na distância de Cook, nos resíduos e nos gráficos. Uma linha por dado de mercado e, na <strong>última linha, o avaliando, com o preço vazio</strong>:</p>
+  <p><code>dado,preco,area,idade,padrao,distancia</code><br>
+     <code>1,350000,180,10,2,4.0</code><br>
+     <code>2,420000,220,5,3,2.5</code><br>
+     <code>..., ..., ..., ..., ..., ...</code><br>
+     <code>avaliando,,180,10,2,4.0</code> ← avaliando</p>
+  <p>Também é aceito o formato <strong>sem coluna de identificação</strong> (primeira coluna é o preço, como em <code>preco,area,idade,padrao,distancia</code>); nesse caso os dados são numerados <strong>1..n na ordem de entrada</strong>, e o resultado declara que a numeração veio da ordem das linhas. Separador vírgula ou ponto e vírgula (com decimal em vírgula).</p>
   <p><input type="file" id="arquivo" accept=".csv,text/csv,text/plain"></p>
   <textarea id="csv" placeholder="Ou cole aqui o conteúdo do CSV..."></textarea>
   <p>
@@ -101,7 +103,12 @@
 </section>
 <section>
   <h2>Sobre e referências</h2>
-  <p>O RegLin nasceu em planilha e virou notebook quando seu autor precisava avaliar imóveis sem os softwares comerciais da área. O método de bootstrap que acompanha a ferramenta está descrito no artigo <a href="https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/">Aplicação do método bootstrap não paramétrico aliado à regressão não linear na avaliação de imóveis urbanos</a>, também publicado na revista técnica do IBAPE-GO, e apresentado em vídeo no canal EstaTiDados: <a href="https://youtu.be/NwL_MrTzg7w">Avaliação de Imóveis — Rafael de Jesus (Engenheiro IME/RJ)</a>.</p>
+  <p>O RegLin nasceu em planilha e virou notebook quando seu autor precisava avaliar imóveis sem os softwares comerciais da área. Fontes do método:</p>
+  <ol>
+    <li>Artigo: <a href="https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/">Aplicação do método bootstrap não paramétrico aliado à regressão não linear na avaliação de imóveis urbanos</a> (Docsity). Trabalho relacionado do autor: o bootstrap não paramétrico também foi o tema do seu trabalho no MBA em Perícia, Auditoria e Gestão Ambiental do IPOG, aplicado à avaliação de áreas em Unidades de Conservação.</li>
+    <li>Artigo publicado na <a href="https://ibape-go.com.br/2022/wp-content/uploads/2023/06/revista-tecnica-ibape-go-1a-edicao-11-2022-rev-06-2023.pdf">revista técnica do IBAPE-GO, 1ª edição, novembro/2022</a> (rev. 06/2023), páginas 39–43 — é dele o exemplo com 15 dados de Goiânia-GO disponível nesta página.</li>
+    <li>Vídeo no YouTube, canal EstaTiDados: <a href="https://youtu.be/NwL_MrTzg7w">Avaliação de Imóveis — Rafael de Jesus (Engenheiro IME/RJ)</a>.</li>
+  </ol>
   <p>Código-fonte aberto (licença MIT) no <a href="https://github.com/rafaeldjsm/reglin-avaliacao">repositório GitHub</a>. Limitações declaradas: até 8 variáveis (busca exaustiva de transformações), gráficos em SVG desenhados no navegador, sem os testes que dependem do statsmodels, que não roda completo no navegador; os diagnósticos aqui são calculados com numpy/scipy.</p>
 </section>
 </main>
@@ -138,6 +145,7 @@ document.getElementById('exemplo-ibape').addEventListener('click', async () => {
     statusEl.textContent = 'Exemplo do artigo IBAPE-GO carregado (15 dados publicados, anonimizados, + avaliando). Clique em Calcular.';
   } catch (e) { statusEl.textContent = 'Não foi possível carregar o exemplo IBAPE: ' + e; }
 });
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl = v => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 const num = (v, casas=4) => Number(v).toLocaleString('pt-BR', {minimumFractionDigits:casas, maximumFractionDigits:casas});
 document.getElementById('calcular').addEventListener('click', async () => {
@@ -196,7 +204,7 @@ function graficoSVG(titulo, pontos, rotuloX, rotuloY, opcoes = {}) {
   if (opcoes.h !== undefined)
     svg += `<line x1="${m.e}" y1="${Y(opcoes.h)}" x2="${L-m.d}" y2="${Y(opcoes.h)}" stroke="#b91c1c" stroke-dasharray="5 4"/>`;
   for (const p of pontos)
-    svg += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.destaque ? 4.5 : 3.2}" fill="${p.destaque ? '#b91c1c' : '#166534'}" fill-opacity="0.75"><title>Dado ${p.dado}</title></circle>`;
+    svg += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.destaque ? 4.5 : 3.2}" fill="${p.destaque ? '#b91c1c' : '#166534'}" fill-opacity="0.75"><title>Dado ${esc(p.dado)}</title></circle>`;
   svg += `<text x="${(L+m.e)/2}" y="${A-4}" font-size="10" text-anchor="middle" fill="#1d2733">${rotuloX}</text>`;
   svg += `<text x="12" y="${A/2}" font-size="10" text-anchor="middle" fill="#1d2733" transform="rotate(-90 12 ${A/2})">${rotuloY}</text>`;
   svg += '</svg>';
@@ -255,7 +263,7 @@ function mostrar(r, rolar = true) {
   const sinalizados = r.sinalizados.length
     ? '<table><tr><th>Dado</th><th>Studentizado</th><th>Cook</th><th>Alavancagem</th><th>Motivo</th></tr>' +
       r.sinalizados.map(s =>
-        `<tr><td>${s.dado}</td><td>${num(s.studentizado,2)}</td><td>${num(s.cook,3)}</td><td>${num(s.alavancagem,3)}</td><td style="text-align:left">${s.motivo}</td></tr>`).join('') +
+        `<tr><td>${esc(s.dado)}</td><td>${num(s.studentizado,2)}</td><td>${num(s.cook,3)}</td><td>${num(s.alavancagem,3)}</td><td style="text-align:left">${s.motivo}</td></tr>`).join('') +
       '</table><p>Sinalizado não é removido: o saneamento é decisão registrada do avaliador.</p>'
     : '<p>Nenhum dado sinalizado pelos critérios adotados.</p>';
   const mesmoModelo = m => m.tipo_y === r.modelo.tipo_y &&
@@ -275,13 +283,14 @@ function mostrar(r, rolar = true) {
   const pts = (xs, ys, dados) => xs.map((x, i) =>
     ({x, y: ys[i], dado: dados ? dados[i] : i + 1,
       destaque: destaque.has(dados ? dados[i] : i + 1)}));
-  const dados = g.real.map((_, i) => i + 1);
+  const dados = g.dados;  // identificadores do registro, preservados do CSV
+  const posicoes = g.real.map((_, i) => i + 1);
   const minRE = Math.min(...g.real, ...g.estimado), maxRE = Math.max(...g.real, ...g.estimado);
   const graficos =
     graficoSVG('Resíduos studentizados', pts(g.estimado, g.residuo_studentizado, dados),
       'Valor estimado (R$)', 'Resíduo studentizado', {h: 0}) +
-    graficoSVG('Distância de Cook', pts(dados, g.cook, dados),
-      'Dado', 'Distância de Cook', {h: g.limite_cook}) +
+    graficoSVG('Distância de Cook', pts(posicoes, g.cook, dados),
+      'Dado (ordem de entrada; passe o cursor para o identificador)', 'Distância de Cook', {h: g.limite_cook}) +
     graficoSVG('Aderência à normal (QQ-plot)', pts(g.qq_teorico, g.qq_observado, g.qq_dados),
       'Quantil teórico normal', 'Resíduo studentizado ordenado',
       {linha: [{x: Math.min(...g.qq_teorico), y: Math.min(...g.qq_teorico)},
@@ -295,7 +304,7 @@ function mostrar(r, rolar = true) {
       `<tr><td>${f.intervalo}</td><td>${num(f.curva_normal_min,0)} a ${num(f.curva_normal_max,0)}%</td><td>${num(f.observado_percentual,2)}%</td><td>${f.dentro_da_faixa ? 'dentro da faixa' : 'fora da faixa'}</td></tr>`).join('') +
     '</table>';
   document.getElementById('saida').innerHTML = `
-    <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; ${r.combinacoes_avaliadas} combinações de transformações avaliadas. Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
+    <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; numeração dos dados ${r.numeracao.origem === 'coluna' ? `preservada da coluna <code>${esc(r.numeracao.nome_coluna)}</code> do CSV` : 'atribuída 1..n na ordem de entrada (CSV sem coluna de identificação)'} — é esse identificador que aparece nos sinalizados e nos gráficos, para o saneamento ser verificável registro a registro; ${r.combinacoes_avaliadas} combinações de transformações avaliadas. Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
     <h3>Modelos com maior R²: escolha do avaliador</h3>
     <p>União dos 10 maiores <strong>R² da estimativa</strong> (real × estimado, escala original) com os 10 maiores <strong>R² da regressão</strong> (linearização), ordenada pelo R² da estimativa. Em avaliação não se usa PRESS como critério, inclusive pelo tamanho da amostra. Clique em <strong>Usar</strong> para recalcular diagnósticos, gráficos, intervalo, arbítrio e bootstrap no modelo escolhido.</p>
     <div class="rolagem"><table>
