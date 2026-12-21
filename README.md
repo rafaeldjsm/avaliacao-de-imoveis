@@ -57,10 +57,20 @@ com a codificação justificada no laudo.
   inversa, para o preço e para cada variável. A busca de combinações é
   **vetorizada** (tensor de desenhos + QR em lote com numpy), sem loop
   sobre modelos.
-- **Critério de escolha:** menor erro fora da amostra (**PRESS**,
-  deixar-um-de-fora) na **escala original do preço**, com o R² ajustado
-  reportado ao lado. Escolher só pelo R² na escala transformada compara
-  réguas diferentes.
+- **Critério de escolha: R²**, como se faz em avaliação (não se usa
+  PRESS, inclusive pelo tamanho usual da amostra). A ferramenta
+  apresenta a união dos 10 modelos de maior **R² da estimativa**
+  (valor real × estimado, na escala original do preço) com os 10 de
+  maior **R² da regressão** (da linearização, na escala transformada),
+  com transformações, os dois R², R² ajustado e valor estimado. O
+  modelo inicial é o de maior R² da estimativa; clicando em outro
+  modelo da tabela, diagnósticos, gráficos, intervalo, campo de
+  arbítrio e bootstrap são recalculados. A escolha final é
+  discricionária do avaliador, registrada no laudo.
+- **Gráficos do avaliador**, desenhados em SVG no navegador, sem
+  biblioteca: resíduos studentizados × estimado, distância de Cook
+  por dado (com o limite 4/n), aderência à normal (QQ-plot) e valor
+  real × estimado, com os dados sinalizados em destaque.
 - **Diagnósticos:** Shapiro-Wilk (normalidade), Durbin-Watson,
   Breusch-Pagan (homocedasticidade), VIF (multicolinearidade), distância
   de Cook, resíduos studentizados externos e alavancagem, calculados
@@ -80,11 +90,13 @@ com a codificação justificada no laudo.
 
 - Máximo de **8 variáveis** nesta versão (a busca exaustiva testa
   4^(k+1) combinações).
-- Sem gráficos de resíduos e sem testes que dependem do statsmodels.
+- Sem testes que dependem do statsmodels (diagnósticos com
+  numpy/scipy); gráficos simples em SVG, sem interatividade além do
+  número do dado ao passar o cursor.
 - Transformação escolhida por busca exaustiva tem risco de sobreajuste
-  à amostra; por isso o critério principal é o erro fora da amostra, e
-  a significância dos coeficientes deve ser lida depois da escolha, com
-  esse desconto.
+  à amostra; por isso os dois R² são apresentados lado a lado para a
+  escolha discricionária, e a significância dos coeficientes deve ser
+  lida depois da escolha, com esse desconto.
 - **A ferramenta não substitui o juízo nem a responsabilidade técnica
   do avaliador.** Grau de fundamentação, especificação das variáveis,
   vistoria, saneamento e justificativa do campo de arbítrio continuam
@@ -100,10 +112,12 @@ com a codificação justificada no laudo.
 - `exemplo.csv` — amostra 100% sintética (40 dados fictícios + avaliando)
   para testar sem arquivo próprio.
 
-No exemplo sintético, o modelo escolhido é preço em raiz quadrada com
-as variáveis em identidade, R² ajustado 0,9674 e valor estimado de
-R$ 92.296,77, idêntico ao do notebook RegLin melhorado que originou
-esta ferramenta.
+No exemplo sintético, o modelo padrão (maior R² da estimativa,
+0,9733; R² da regressão 0,9708; R² ajustado 0,9674) é preço em raiz
+quadrada com as variáveis em identidade, valor estimado de
+R$ 92.296,77. Neste exemplo os dois critérios apontam o mesmo modelo
+no topo; em amostras reais eles podem divergir, e é para isso que a
+tabela existe.
 
 ## Licença
 

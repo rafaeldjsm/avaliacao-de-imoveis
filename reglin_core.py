@@ -137,7 +137,14 @@ def _candidatas(matriz: np.ndarray):
 
 
 def _avaliar_lote(x_lote, y_lote, tipo_y, y_original):
-    """MQO em lote via QR empilhado: R² ajustado e PRESS vetorizados."""
+    """MQO em lote via QR empilhado, com os dois R² vetorizados.
+
+    R² da regressão: na escala transformada (linearização).
+    R² da estimativa: entre preço real e estimado, escala original.
+    Em avaliação não se usa PRESS como critério, inclusive pelo
+    tamanho usual da amostra; a seleção é por R², com os dois
+    critérios apresentados para discricionariedade do avaliador.
+    """
     modelos, n, p = x_lote.shape
     escala = np.linalg.norm(x_lote, axis=1, keepdims=True)
     escala[escala == 0] = 1.0
@@ -152,19 +159,24 @@ def _avaliar_lote(x_lote, y_lote, tipo_y, y_original):
     sst = np.einsum("mn,mn->m", centrado, centrado)
     r2 = 1 - sse / sst
     r2_ajustado = 1 - (1 - r2) * (n - 1) / (n - p)
-    alavancagem = np.einsum("mni,mni->mn", q, q)
-    loo = ajustado - residuo / (1 - alavancagem)
-    rmse_press = np.empty(modelos)
+    sst_original = float(((y_original - y_original.mean()) ** 2).sum())
+    r2_estimativa = np.empty(modelos)
     for t, tipo in enumerate(TIPOS):
         mascara = tipo_y == t
         if mascara.any():
-            rmse_press[mascara] = np.sqrt(np.mean(
-                (y_original - inverter(loo[mascara], tipo)) ** 2, axis=1))
-    return regular, r2_ajustado, rmse_press
+            estimado = inverter(ajustado[mascara], tipo)
+            sse_original = np.einsum(
+                "mn,mn->m", y_original - estimado, y_original - estimado)
+            r2_estimativa[mascara] = 1 - sse_original / sst_original
+    return regular, r2, r2_ajustado, r2_estimativa
 
 
 def buscar(y: np.ndarray, x: np.ndarray):
-    """Busca vetorizada; critério: menor RMSE PRESS na escala do preço."""
+    """Busca vetorizada de transformações; seleção por R².
+
+    Retorna todos os modelos válidos com R² da estimativa (escala
+    original) e R² da regressão (linearização).
+    """
     n, k = x.shape
     cand_x, valida_x = _candidatas(x)
     cand_y, valida_y = _candidatas(y.reshape(-1, 1))
@@ -188,20 +200,20 @@ def buscar(y: np.ndarray, x: np.ndarray):
         tipo_y = np.tile(np.arange(n_tipos), fim - inicio)
         valida = (np.repeat(valida_combo[inicio:fim], n_tipos)
                   & valida_y[tipo_y])
-        regular, r2a, rmse = _avaliar_lote(x_lote, y_lote, tipo_y, y)
-        ok = valida & regular & np.isfinite(rmse)
+        regular, r2, r2a, r2e = _avaliar_lote(x_lote, y_lote, tipo_y, y)
+        ok = valida & regular & np.isfinite(r2e) & np.isfinite(r2)
         avaliadas += int(ok.sum())
         for idx in np.flatnonzero(ok):
             ix, ty = divmod(int(idx), n_tipos)
             melhores.append({
                 "tipo_y": TIPOS[ty],
                 "tipos_x": [TIPOS[d] for d in dig[ix]],
+                "r2_regressao": float(r2[idx]),
                 "r2_ajustado": float(r2a[idx]),
-                "rmse_press": float(rmse[idx]),
+                "r2_estimativa": float(r2e[idx]),
             })
     if not melhores:
         raise ValueError("Nenhuma combinação válida de transformações.")
-    melhores.sort(key=lambda m: m["rmse_press"])
     return melhores, avaliadas
 
 
@@ -318,11 +330,48 @@ def bootstrap(y, x, avaliando, tipo_y, tipos_x):
     }
 
 
-def analisar_csv(texto: str) -> str:
-    """Ponto de entrada da página: CSV -> JSON com todos os resultados."""
+def _chave(modelo):
+    return (modelo["tipo_y"], tuple(modelo["tipos_x"]))
+
+
+def analisar_csv(texto: str, escolha: str = "") -> str:
+    """CSV -> JSON. Sem escolha, padrão: maior R² da estimativa.
+
+    A tabela traz a união dos 10 maiores R² da estimativa (escala
+    original) com os 10 maiores R² da regressão (linearização),
+    para o avaliador escolher com discricionariedade. `escolha` é
+    JSON {"tipo_y": ..., "tipos_x": [...]} do modelo clicado.
+    """
     nome_y, nomes_x, y, x, avaliando = ler_csv(texto)
-    melhores, avaliadas = buscar(y, x)
-    melhor = melhores[0]
+    modelos, avaliadas = buscar(y, x)
+    por_estimativa = sorted(
+        modelos, key=lambda m: m["r2_estimativa"], reverse=True)
+    por_regressao = sorted(
+        modelos, key=lambda m: m["r2_regressao"], reverse=True)
+    tabela = {}
+    for criterio, lista in (("estimativa", por_estimativa),
+                            ("regressao", por_regressao)):
+        for posicao, modelo in enumerate(lista[:10], start=1):
+            item = tabela.setdefault(_chave(modelo), dict(modelo))
+            item.setdefault("criterios", []).append(criterio)
+            item[f"posicao_{criterio}"] = posicao
+    for item in tabela.values():
+        ajuste_item = ajustar(y, x, item["tipo_y"], item["tipos_x"])
+        item["valor_estimado"] = estimar(
+            ajuste_item, avaliando, item["tipo_y"],
+            item["tipos_x"])["valor_estimado"]
+    tabela = sorted(tabela.values(),
+                    key=lambda m: m["r2_estimativa"], reverse=True)
+    if escolha:
+        pedida = json.loads(escolha)
+        chave = (pedida["tipo_y"], tuple(pedida["tipos_x"]))
+        melhor = next((m for m in modelos if _chave(m) == chave), None)
+        if melhor is None:
+            raise ValueError("Modelo escolhido não está entre os válidos.")
+        criterio_padrao = False
+    else:
+        melhor = por_estimativa[0]
+        criterio_padrao = True
     ajuste = ajustar(y, x, melhor["tipo_y"], melhor["tipos_x"])
     estimativa = estimar(ajuste, avaliando, melhor["tipo_y"],
                          melhor["tipos_x"])
@@ -347,12 +396,34 @@ def analisar_csv(texto: str) -> str:
                 "alavancagem": float(ajuste["alavancagem"][i]),
                 "motivo": "; ".join(motivos),
             })
+    # Dados dos gráficos do avaliador, desenhados em SVG na página.
+    estimado_original = inverter(
+        transformar(y, melhor["tipo_y"]) - ajuste["residuo"],
+        melhor["tipo_y"])
+    ordem = np.argsort(ajuste["studentizado"])
+    quantis = (np.arange(1, n + 1) - 0.5) / n
+    graficos = {
+        "real": [float(v) for v in y],
+        "estimado": [float(v) for v in estimado_original],
+        "residuo_studentizado": [
+            float(v) for v in ajuste["studentizado"]],
+        "cook": [float(v) for v in ajuste["cook"]],
+        "limite_cook": limite_cook,
+        "sinalizados": [s["dado"] for s in sinalizados],
+        "qq_teorico": [float(v) for v in stats.norm.ppf(quantis)],
+        "qq_observado": [
+            float(ajuste["studentizado"][i]) for i in ordem],
+        "qq_dados": [int(i + 1) for i in ordem],
+    }
     resultado = {
         "n": n, "k": k, "nome_y": nome_y, "nomes_x": nomes_x,
         "micronumerosidade_ok": bool(n >= 3 * (k + 1)),
         "combinacoes_avaliadas": avaliadas,
         "modelo": melhor,
-        "top5": melhores[:5],
+        "criterio_padrao": criterio_padrao,
+        "tabela_modelos": tabela,
+        "top_estimativa": por_estimativa[:10],
+        "top_regressao": por_regressao[:10],
         "coeficientes": [
             {"termo": termo, "coeficiente": float(ajuste["beta"][i]),
              "erro_padrao": float(ajuste["se"][i]),
@@ -363,9 +434,9 @@ def analisar_csv(texto: str) -> str:
         "sinalizados": sinalizados,
         "estimativa": estimativa,
         "bootstrap": boot,
+        "graficos": graficos,
     }
     return json.dumps(resultado, ensure_ascii=False)
-
 
 if __name__ == "__main__" and "pyodide" not in sys.modules:
     print(analisar_csv(exemplo_csv()))

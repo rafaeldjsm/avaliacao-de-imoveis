@@ -37,6 +37,14 @@
   .grade { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:.8rem; }
   .mini { border:1px solid var(--borda); border-radius:8px; padding:.7rem .9rem; }
   .mini h3 { margin:.1rem 0 .4rem; font-size:1rem; color:var(--destaque); }
+  .rolagem { overflow-x:auto; }
+  tr.selecionado { background:#dcfce7; font-weight:bold; }
+  button.modelo { padding:.25rem .6rem; font-size:.85rem; }
+  .graficos { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:.8rem; }
+  .grafico { border:1px solid var(--borda); border-radius:8px; padding:.6rem; }
+  .grafico h3 { margin:.1rem 0 .3rem; font-size:1rem; color:var(--destaque); }
+  .grafico svg { width:100%; height:auto; display:block; }
+  .legenda { font-size:.85rem; color:var(--suave); }
   #status { font-style:italic; color:var(--suave); }
   code { background:#f0ece2; padding:.05rem .3rem; border-radius:4px; }
   footer { padding:0 1rem 2rem; color:var(--suave); font-size:.92rem; }
@@ -59,7 +67,8 @@
   <p>Você fornece uma amostra de dados de mercado e as características do imóvel avaliando. A ferramenta:</p>
   <ul>
     <li>testa as combinações de transformação de variáveis (identidade, log, raiz quadrada e inversa, para o preço e para cada variável) de forma vetorizada, sem loop sobre modelos;</li>
-    <li>escolhe a combinação pelo <strong>menor erro fora da amostra (PRESS, deixar-um-de-fora) na escala original do preço</strong>, reportando também o R² ajustado;</li>
+    <li>ordena as combinações pelo <strong>R²</strong>, como se faz em avaliação, apresentando os melhores modelos em dois critérios: <strong>R² da estimativa</strong> (entre valor real e estimado, na escala original do preço) e <strong>R² da regressão</strong> (da linearização, na escala transformada). O modelo inicial é o de maior R² da estimativa, mas a escolha é discricionária do avaliador: clique em qualquer modelo da tabela para ver diagnósticos, gráficos, intervalo, campo de arbítrio e bootstrap recalculados;</li>
+    <li>mostra os gráficos do avaliador: resíduos studentizados, distância de Cook, aderência à normal (QQ-plot) e valor real contra estimado, com os dados sinalizados em destaque;</li>
     <li>apresenta coeficientes com significância e diagnósticos: normalidade dos resíduos (Shapiro-Wilk), Durbin-Watson, Breusch-Pagan, VIF, distância de Cook, resíduos studentizados e alavancagem;</li>
     <li>verifica a micronumerosidade usual da norma, n ≥ 3(k+1);</li>
     <li>estima o valor do avaliando com intervalo de predição de 95%, campo de arbítrio de ±15% e intervalo percentil por bootstrap (2.000 reamostras, semente fixa, reproduzível);</li>
@@ -92,7 +101,7 @@
 <section>
   <h2>Sobre e referências</h2>
   <p>O RegLin nasceu em planilha e virou notebook quando seu autor precisava avaliar imóveis sem os softwares comerciais da área. O método de bootstrap que acompanha a ferramenta está descrito no artigo <a href="https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/">Aplicação do método bootstrap não paramétrico aliado à regressão não linear na avaliação de imóveis urbanos</a>, também publicado na revista técnica do IBAPE-GO, e apresentado em vídeo no canal EstaTiDados: <a href="https://youtu.be/NwL_MrTzg7w">Avaliação de Imóveis — Rafael de Jesus (Engenheiro IME/RJ)</a>.</p>
-  <p>Código-fonte aberto (licença MIT) no <a href="https://github.com/rafaeldjsm/reglin-avaliacao">repositório GitHub</a>. Limitações declaradas: até 8 variáveis (busca exaustiva de transformações), sem gráficos de resíduos nesta versão e sem os testes que dependem do statsmodels, que não roda completo no navegador; os diagnósticos aqui são calculados com numpy/scipy.</p>
+  <p>Código-fonte aberto (licença MIT) no <a href="https://github.com/rafaeldjsm/reglin-avaliacao">repositório GitHub</a>. Limitações declaradas: até 8 variáveis (busca exaustiva de transformações), gráficos em SVG desenhados no navegador, sem os testes que dependem do statsmodels, que não roda completo no navegador; os diagnósticos aqui são calculados com numpy/scipy.</p>
 </section>
 </main>
 <footer><div class="interno"><p>RegLin — ferramenta de apoio ao cálculo. O laudo é humano.</p></div></footer>
@@ -133,15 +142,61 @@ document.getElementById('calcular').addEventListener('click', async () => {
   await new Promise(r => setTimeout(r, 30));
   try {
     pyodide.globals.set('texto_csv', csvEl.value);
-    const resultado = JSON.parse(pyodide.runPython('analisar_csv(texto_csv)'));
+    pyodide.globals.set('escolha_json', '');
+    const resultado = JSON.parse(pyodide.runPython('analisar_csv(texto_csv, escolha_json)'));
     mostrar(resultado);
     statusEl.textContent = 'Cálculo concluído, sem sair do navegador.';
   } catch (e) {
     statusEl.textContent = 'Erro: ' + String(e).split('\n').filter(Boolean).pop();
   } finally { botao.disabled = false; }
 });
-function mostrar(r) {
-  const d = r.diagnosticos, e = r.estimativa, b = r.bootstrap;
+async function escolherModelo(tipoY, tiposX) {
+  statusEl.textContent = 'Recalculando para o modelo escolhido...';
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    pyodide.globals.set('texto_csv', csvEl.value);
+    pyodide.globals.set('escolha_json', JSON.stringify({tipo_y: tipoY, tipos_x: tiposX}));
+    const resultado = JSON.parse(pyodide.runPython('analisar_csv(texto_csv, escolha_json)'));
+    mostrar(resultado, false);
+    statusEl.textContent = 'Modelo escolhido pelo avaliador; diagnósticos, gráficos e intervalos recalculados.';
+  } catch (e) {
+    statusEl.textContent = 'Erro: ' + String(e).split('\n').filter(Boolean).pop();
+  }
+}
+function graficoSVG(titulo, pontos, rotuloX, rotuloY, opcoes = {}) {
+  const L = 360, A = 260, m = {e:52, d:12, t:12, b:38};
+  let xs = pontos.map(p => p.x), ys = pontos.map(p => p.y);
+  if (opcoes.linha) { xs = xs.concat(opcoes.linha.map(p => p.x)); ys = ys.concat(opcoes.linha.map(p => p.y)); }
+  if (opcoes.h !== undefined) ys.push(opcoes.h);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const folgaX = (x1 - x0 || 1) * 0.06, folgaY = (y1 - y0 || 1) * 0.08;
+  x0 -= folgaX; x1 += folgaX; y0 -= folgaY; y1 += folgaY;
+  const X = v => m.e + (v - x0) / (x1 - x0) * (L - m.e - m.d);
+  const Y = v => A - m.b - (v - y0) / (y1 - y0) * (A - m.t - m.b);
+  const fmt = v => Math.abs(v) >= 10000 ? Math.round(v).toLocaleString('pt-BR')
+    : Number(v).toLocaleString('pt-BR', {maximumFractionDigits: 2});
+  let svg = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="${titulo}">`;
+  svg += `<line x1="${m.e}" y1="${A-m.b}" x2="${L-m.d}" y2="${A-m.b}" stroke="#999"/>`;
+  svg += `<line x1="${m.e}" y1="${m.t}" x2="${m.e}" y2="${A-m.b}" stroke="#999"/>`;
+  for (const v of [x0 + folgaX, (x0+x1)/2, x1 - folgaX])
+    svg += `<text x="${X(v)}" y="${A-m.b+15}" font-size="9" text-anchor="middle" fill="#5a6a7a">${fmt(v)}</text>`;
+  for (const v of [y0 + folgaY, (y0+y1)/2, y1 - folgaY])
+    svg += `<text x="${m.e-4}" y="${Y(v)+3}" font-size="9" text-anchor="end" fill="#5a6a7a">${fmt(v)}</text>`;
+  if (opcoes.linha) {
+    const [a, b] = opcoes.linha;
+    svg += `<line x1="${X(a.x)}" y1="${Y(a.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" stroke="#14532d" stroke-dasharray="5 4"/>`;
+  }
+  if (opcoes.h !== undefined)
+    svg += `<line x1="${m.e}" y1="${Y(opcoes.h)}" x2="${L-m.d}" y2="${Y(opcoes.h)}" stroke="#b91c1c" stroke-dasharray="5 4"/>`;
+  for (const p of pontos)
+    svg += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.destaque ? 4.5 : 3.2}" fill="${p.destaque ? '#b91c1c' : '#166534'}" fill-opacity="0.75"><title>Dado ${p.dado}</title></circle>`;
+  svg += `<text x="${(L+m.e)/2}" y="${A-4}" font-size="10" text-anchor="middle" fill="#1d2733">${rotuloX}</text>`;
+  svg += `<text x="12" y="${A/2}" font-size="10" text-anchor="middle" fill="#1d2733" transform="rotate(-90 12 ${A/2})">${rotuloY}</text>`;
+  svg += '</svg>';
+  return `<div class="grafico"><h3>${titulo}</h3>${svg}</div>`;
+}
+function mostrar(r, rolar = true) {
+  const d = r.diagnosticos, e = r.estimativa, b = r.bootstrap, g = r.graficos;
   const transformacoes = r.nomes_x.map((nome, i) => `${nome}: ${r.modelo.tipos_x[i]}`).join('; ');
   const coeficientes = r.coeficientes.map(c =>
     `<tr><td>${c.termo}</td><td>${num(c.coeficiente)}</td><td>${num(c.erro_padrao)}</td><td>${num(c.t,2)}</td><td>${num(c.p_valor)}</td></tr>`).join('');
@@ -151,15 +206,54 @@ function mostrar(r) {
         `<tr><td>${s.dado}</td><td>${num(s.studentizado,2)}</td><td>${num(s.cook,3)}</td><td>${num(s.alavancagem,3)}</td><td style="text-align:left">${s.motivo}</td></tr>`).join('') +
       '</table><p>Sinalizado não é removido: o saneamento é decisão registrada do avaliador.</p>'
     : '<p>Nenhum dado sinalizado pelos critérios adotados.</p>';
+  const mesmoModelo = m => m.tipo_y === r.modelo.tipo_y &&
+    m.tipos_x.join() === r.modelo.tipos_x.join();
+  const linhasTabela = r.tabela_modelos.map(m => {
+    const criterios = m.criterios.map(c => c === 'estimativa'
+      ? `estimativa #${m.posicao_estimativa}` : `regressão #${m.posicao_regressao}`).join(', ');
+    const transf = `${r.nome_y}: ${m.tipo_y}; ` +
+      r.nomes_x.map((nome, i) => `${nome}: ${m.tipos_x[i]}`).join('; ');
+    return `<tr class="${mesmoModelo(m) ? 'selecionado' : ''}">
+      <td style="text-align:left">${transf}<br><small>top 10: ${criterios}</small></td>
+      <td>${num(m.r2_estimativa)}</td><td>${num(m.r2_regressao)}</td>
+      <td>${num(m.r2_ajustado)}</td><td>${brl(m.valor_estimado)}</td>
+      <td><button class="modelo" onclick='escolherModelo(${JSON.stringify(m.tipo_y)}, ${JSON.stringify(m.tipos_x)})'>Usar</button></td></tr>`;
+  }).join('');
+  const destaque = new Set(g.sinalizados);
+  const pts = (xs, ys, dados) => xs.map((x, i) =>
+    ({x, y: ys[i], dado: dados ? dados[i] : i + 1,
+      destaque: destaque.has(dados ? dados[i] : i + 1)}));
+  const dados = g.real.map((_, i) => i + 1);
+  const minRE = Math.min(...g.real, ...g.estimado), maxRE = Math.max(...g.real, ...g.estimado);
+  const graficos =
+    graficoSVG('Resíduos studentizados', pts(g.estimado, g.residuo_studentizado, dados),
+      'Valor estimado (R$)', 'Resíduo studentizado', {h: 0}) +
+    graficoSVG('Distância de Cook', pts(dados, g.cook, dados),
+      'Dado', 'Distância de Cook', {h: g.limite_cook}) +
+    graficoSVG('Aderência à normal (QQ-plot)', pts(g.qq_teorico, g.qq_observado, g.qq_dados),
+      'Quantil teórico normal', 'Resíduo studentizado ordenado',
+      {linha: [{x: Math.min(...g.qq_teorico), y: Math.min(...g.qq_teorico)},
+               {x: Math.max(...g.qq_teorico), y: Math.max(...g.qq_teorico)}]}) +
+    graficoSVG('Valor real × estimado', pts(g.estimado, g.real, dados),
+      'Valor estimado (R$)', 'Valor real (R$)',
+      {linha: [{x: minRE, y: minRE}, {x: maxRE, y: maxRE}]});
   document.getElementById('saida').innerHTML = `
     <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; ${r.combinacoes_avaliadas} combinações de transformações avaliadas. Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
-    <p><strong>Modelo escolhido</strong> (menor RMSE PRESS na escala do preço, ${brl(r.modelo.rmse_press)}): ${r.nome_y} em <strong>${r.modelo.tipo_y}</strong>; ${transformacoes}. R² ajustado: <strong>${num(r.modelo.r2_ajustado)}</strong>.</p>
+    <h3>Modelos com maior R²: escolha do avaliador</h3>
+    <p>União dos 10 maiores <strong>R² da estimativa</strong> (real × estimado, escala original) com os 10 maiores <strong>R² da regressão</strong> (linearização), ordenada pelo R² da estimativa. Em avaliação não se usa PRESS como critério, inclusive pelo tamanho da amostra. Clique em <strong>Usar</strong> para recalcular diagnósticos, gráficos, intervalo, arbítrio e bootstrap no modelo escolhido.</p>
+    <div class="rolagem"><table>
+      <tr><th>Transformações</th><th>R² estimativa</th><th>R² regressão</th><th>R² ajustado</th><th>Valor estimado</th><th></th></tr>
+      ${linhasTabela}</table></div>
+    <p><strong>Modelo em uso</strong> (${r.criterio_padrao ? 'padrão inicial: maior R² da estimativa' : 'escolhido pelo avaliador'}): ${r.nome_y} em <strong>${r.modelo.tipo_y}</strong>; ${transformacoes}. R² da estimativa: <strong>${num(r.modelo.r2_estimativa)}</strong>; R² da regressão: <strong>${num(r.modelo.r2_regressao)}</strong>; R² ajustado: ${num(r.modelo.r2_ajustado)}.</p>
     <p class="valor">${brl(e.valor_estimado)}</p>
     <div class="grade">
       <div class="mini"><h3>Intervalo de predição (95%)</h3>${brl(e.intervalo_predicao_inferior)} a ${brl(e.intervalo_predicao_superior)}</div>
       <div class="mini"><h3>Campo de arbítrio (±15%)</h3>${brl(e.campo_arbitrio_inferior)} a ${brl(e.campo_arbitrio_superior)}</div>
       <div class="mini"><h3>Bootstrap percentil (95%)</h3>${brl(b.ic_percentil_inferior)} a ${brl(b.ic_percentil_superior)}<br><small>${b.replicacoes_validas} reamostras válidas, semente fixa</small></div>
     </div>
+    <h3>Gráficos do avaliador</h3>
+    <p class="legenda">Pontos vermelhos: dados sinalizados para saneamento. Passe o cursor sobre um ponto para ver o número do dado. Linha tracejada verde: referência (diagonal); vermelha: zero nos resíduos e limite 4/n em Cook.</p>
+    <div class="graficos">${graficos}</div>
     <h3>Coeficientes</h3>
     <table><tr><th>Termo</th><th>Coeficiente</th><th>Erro-padrão</th><th>t</th><th>p-valor</th></tr>${coeficientes}</table>
     <h3>Diagnósticos</h3>
@@ -176,7 +270,7 @@ function mostrar(r) {
     <h3>Dados sinalizados para saneamento</h3>
     ${sinalizados}`;
   document.getElementById('resultados').hidden = false;
-  document.getElementById('resultados').scrollIntoView({behavior:'smooth'});
+  if (rolar) document.getElementById('resultados').scrollIntoView({behavior:'smooth'});
 }
 </script>
 </body>
