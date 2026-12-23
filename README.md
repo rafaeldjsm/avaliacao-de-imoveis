@@ -6,7 +6,7 @@ direto com inferência estatística, nos princípios da **NBR 14653**
 (Python via [Pyodide](https://pyodide.org), com numpy e scipy):
 **nenhum dado sai da máquina de quem avalia**.
 
-**Use online:** https://rafaeldjsm.github.io/reglin-avaliacao/
+**Use online:** https://rafaeldjsm.github.io/avaliacao-de-imoveis/
 (ative o GitHub Pages do repositório se o link ainda não responder:
 *Settings → Pages → Branch: main / (root) → Save*.)
 
