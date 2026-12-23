@@ -17,6 +17,7 @@ from scipy import stats
 
 TIPOS = ("identidade", "log", "raiz", "inversa")
 ALFA = 0.05
+NIVEL_IC = 0.80  # NBR 14653-2: IC de 80% da estimativa
 CAMPO_ARBITRIO = 0.15
 LIMITE_STUDENTIZADO = 2.5
 N_BOOTSTRAP = 2000
@@ -363,20 +364,43 @@ def ajustar(y, x, tipo_y, tipos_x):
 
 
 def estimar(ajuste, avaliando, tipo_y, tipos_x):
-    """Valor, intervalo de predição 95% e campo de arbítrio ±15%."""
+    """Valor, IC 80%, predição 95% e campo de arbítrio ±15%.
+
+    O intervalo de confiança de 80% exigido na fundamentação pela
+    NBR 14653-2 é o da média estimada no ponto do avaliando:
+    margem = t(0,90; gl) * s * sqrt(x0' (X'X)^-1 x0), sem o termo
+    "+1" do intervalo de predição, que soma a variância de uma
+    observação nova e por isso é bem mais largo. É essa a conta da
+    Tabela 2 do artigo IBAPE-GO (IC 80%: R$ 1.901,49 a
+    R$ 2.113,37, amplitude 10,57%); o intervalo de predição de 80%
+    do mesmo artigo vai de R$ 1.705,41 a R$ 2.356,35.
+    Amplitude percentual = (máximo - mínimo) / estimado.
+    """
     x0 = desenho(avaliando.reshape(1, -1), tipos_x)[0]
     media = float(x0 @ ajuste["beta"])
-    var_pred = ajuste["s"] ** 2 * (
-        1 + float(x0 @ ajuste["xtx_inv"] @ x0))
-    margem = float(stats.t.ppf(1 - ALFA / 2, ajuste["gl"])) * \
-        math.sqrt(var_pred)
+    alavancagem_x0 = float(x0 @ ajuste["xtx_inv"] @ x0)
     valor = float(inverter(media, tipo_y))
-    inferior = float(inverter(media - margem, tipo_y))
-    superior = float(inverter(media + margem, tipo_y))
-    if inferior > superior:  # inversa inverte a ordem
-        inferior, superior = superior, inferior
+
+    def intervalo(nivel, predicao):
+        var = ajuste["s"] ** 2 * (
+            (1 if predicao else 0) + alavancagem_x0)
+        margem = float(stats.t.ppf(
+            (1 + nivel) / 2, ajuste["gl"])) * math.sqrt(var)
+        inferior = float(inverter(media - margem, tipo_y))
+        superior = float(inverter(media + margem, tipo_y))
+        if inferior > superior:  # inversa inverte a ordem
+            inferior, superior = superior, inferior
+        return inferior, superior
+
+    ic_inferior, ic_superior = intervalo(NIVEL_IC, predicao=False)
+    inferior, superior = intervalo(1 - ALFA, predicao=True)
     return {
         "valor_estimado": valor,
+        "ic80_inferior": ic_inferior,
+        "ic80_superior": ic_superior,
+        "ic80_amplitude_percentual": (
+            100.0 * (ic_superior - ic_inferior) / valor
+            if valor else math.nan),
         "intervalo_predicao_inferior": inferior,
         "intervalo_predicao_superior": superior,
         "campo_arbitrio_inferior": valor * (1 - CAMPO_ARBITRIO),
