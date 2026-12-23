@@ -40,6 +40,14 @@ O percentual de idade é 50%, kr = 37,50% e krh = 37,50% + 0,625 × 18,10% = 48,
 
 É o exemplo que uso para testar a ferramenta que acompanha esta nota. Ela calcula pela fórmula, mostra a curva de depreciação dos oito estados, gera a tabela na hora, com a coluna B certa, e roda no navegador, sem enviar nada para servidor nenhum.
 
+## Abri as minhas planilhas antigas
+
+Fui procurar no meu Drive as planilhas da época em que eu fazia avaliação pelo método evolutivo. As quatro com avaliação no nome, de 2019 a 2022, não são evolutivo de benfeitoria e nenhuma usa Ross-Heidecke. Duas são a mesma planilha de regressão comparativa, uma é comparativo de terrenos com saneamento por quartis, Chauvenet e faixa IBAPE, e a quarta é método involutivo de gleba, fluxo de caixa descontado com cenários.
+
+Não foi tempo perdido. O evolutivo mora entre essas duas pernas: o terreno vem do comparativo, e o custo de reprodução pede a disciplina que a planilha involutiva tinha. Custo antigo atualizado por índice no tempo e compatibilizado entre estados pela razão dos CUBs, correção multiplicativa e não soma de percentuais. BDI composto pela fórmula do TCU, separado para mão de obra e materiais e ponderado pela participação de cada um, 40 e 60 no caso, fechando em 20,80%. CUB de outro estado sem compatibilizar, BDI aplicado sobre custo que já o embute, terreno sem fundamentação: cada um desses erros é maior que os 0,29 ponto da coluna B.
+
+A ferramenta ganhou o fechamento explícito por isso: valor do terreno mais custo de reedição, fator de comercialização opcional multiplicando a soma, convenção declarada na tela. Quem aplica o fator só sobre uma parcela, que declare e fundamente.
+
 ## O que fica
 
 Tabela pronta é instrumento auxiliar, não fonte. A fonte é a fórmula, a escala de Heidecke e a idade referencial com o residual do padrão construtivo. Idade aparente e estado de conservação são juízo de vistoria, e é esse juízo, fundamentado no laudo, que merece o tempo do avaliador, não a transcrição de uma tabela que ninguém conferiu.

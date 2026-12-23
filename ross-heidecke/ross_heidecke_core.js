@@ -122,6 +122,42 @@ function tabelaRossHeidecke() {
   return linhas;
 }
 
+/*
+ * BDI ponderado, como na planilha involutiva de Rafael: composição
+ * separada para mão de obra e materiais/equipamentos, ponderada pela
+ * participação de cada um no custo direto. Frações, pesos somando 1.
+ */
+function bdiPonderado(bdiMaoDeObra, bdiMateriais, pesoMaoDeObra) {
+  if (!(pesoMaoDeObra >= 0 && pesoMaoDeObra <= 1)) throw new Error("Peso da mão de obra deve estar entre 0 e 1.");
+  return pesoMaoDeObra * bdiMaoDeObra + (1 - pesoMaoDeObra) * bdiMateriais;
+}
+
+/*
+ * Atualização de custo antigo, como na mesma planilha: índice no tempo
+ * (INCC) vezes compatibilização regional pela razão entre CUBs.
+ * Correção multiplicativa: (1 + tempo)(1 + região) - 1, nunca a soma.
+ */
+function atualizarCusto(custo, indiceInicial, indiceFinal, cubReferencia, cubLocal) {
+  if (!(indiceInicial > 0 && cubReferencia > 0)) throw new Error("Índice inicial e CUB de referência devem ser positivos.");
+  const correcao = (indiceFinal / indiceInicial) * (cubLocal / cubReferencia) - 1;
+  return { correcao, custoAtualizado: custo * (1 + correcao) };
+}
+
+/*
+ * Fechamento do método evolutivo: terreno + benfeitoria depreciada,
+ * com fator de comercialização opcional. Convenção declarada: o fator
+ * multiplica a soma; quem o aplica só sobre uma parcela deve ajustar
+ * antes e fundamentar no laudo. Sem fator, use 1.
+ */
+function calcularEvolutivo(entrada) {
+  const { valorTerreno, fatorComercializacao } = entrada;
+  if (!(valorTerreno >= 0)) throw new Error("Valor do terreno não pode ser negativo.");
+  if (!(fatorComercializacao > 0)) throw new Error("Fator de comercialização deve ser positivo (1 quando não cabível).");
+  const depreciacao = calcularDepreciacao(entrada);
+  const soma = valorTerreno + depreciacao.custoReedicao;
+  return { ...depreciacao, valorTerreno, fatorComercializacao, somaTerrenoBenfeitoria: soma, valorEvolutivo: soma * fatorComercializacao };
+}
+
 const RossHeidecke = {
   ESTADOS_HEIDECKE,
   IDADE_REFERENCIAL,
@@ -130,6 +166,9 @@ const RossHeidecke = {
   coeficienteRossHeidecke,
   calcularDepreciacao,
   tabelaRossHeidecke,
+  bdiPonderado,
+  atualizarCusto,
+  calcularEvolutivo,
 };
 
 if (typeof module !== "undefined" && module.exports) module.exports = RossHeidecke;

@@ -38,6 +38,20 @@ assert.strictEqual(tabela.length, 50);
 assert.ok(tabela[49].valores.every((v) => v === 1));
 assert.throws(() => RH.coeficienteRossHeidecke(1.2, "c"), /acima da vida/);
 
+/* Planilha involutiva antiga, só método: BDI ponderado 40/60 e
+ * atualização INCC x razão de CUBs, correção multiplicativa. */
+assert.ok(Math.abs(RH.bdiPonderado(0.2968659758203802, 0.14869389976953218, 0.4) - 0.20796273018987138) < 1e-12);
+const at = RH.atualizarCusto(100, 2372.7464, 2687.2458, 1615.86, 1631.83);
+assert.ok(Math.abs(at.correcao - 0.1437398484546737) < 1e-12, at.correcao);
+
+/* Fechamento evolutivo: terreno + reedição, fator declarado. */
+const ev = RH.calcularEvolutivo({
+  idadeAnos: 30, vidaUtilAnos: 60, estado: "e", valorResidual: 0.2,
+  custoReproducao, valorTerreno: 1000000, fatorComercializacao: 1,
+});
+assert.ok(Math.abs(ev.valorEvolutivo - (1000000 + ev.custoReedicao)) < 1e-9);
+assert.throws(() => RH.calcularEvolutivo({ idadeAnos: 1, vidaUtilAnos: 60, estado: "a", valorResidual: 0.2, custoReproducao: 1, valorTerreno: 0, fatorComercializacao: 0 }), /comercialização/);
+
 console.log(
   "Ross-Heidecke OK: reprodução R$ " + r.custoReproducao.toFixed(2) +
   ", krh " + (r.coeficienteRossHeidecke * 100).toFixed(2) + "%" +
