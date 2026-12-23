@@ -15,7 +15,21 @@ import sys
 import numpy as np
 from scipy import stats
 
-TIPOS = ("identidade", "log", "raiz", "inversa", "inversa quadrada")
+# As 7 transformações do notebook original, na ordem dos expoentes
+# de Box-Cox: -2, -1, -0,5, 0 (log), 0,5, 1 e 2.
+TIPOS = ("inversa quadrada", "inversa", "inversa raiz", "log",
+         "raiz", "identidade", "quadrada")
+EXPOENTES = {"inversa quadrada": -2.0, "inversa": -1.0,
+             "inversa raiz": -0.5, "log": 0.0, "raiz": 0.5,
+             "identidade": 1.0, "quadrada": 2.0}
+ROTULOS_TRANSFORMACAO = {
+    "inversa quadrada": "1/x²", "inversa": "1/x",
+    "inversa raiz": "1/√x", "log": "ln(x)", "raiz": "√x",
+    "identidade": "x", "quadrada": "x²",
+}
+# Teto de combinações do notebook: acima de 7^5 modelos, amostra
+# determinística de combinações (semente 1985, como no original).
+MAX_MODELOS = 16807
 ALFA = 0.05
 NIVEL_IC = 0.80  # NBR 14653-2: IC de 80% da estimativa
 CAMPO_ARBITRIO = 0.15
@@ -26,25 +40,43 @@ TAMANHO_LOTE = 256
 
 
 def transformar(v: np.ndarray, tipo: str) -> np.ndarray:
-    """Aplica transformação candidata; exige positivo fora da identidade."""
+    """Aplica uma das 7 transformações do notebook.
+
+    Validade como no original: coluna com zero exclui expoentes
+    -2, -1, -0,5 e log; coluna com negativo exclui -0,5, log e
+    0,5. Identidade e quadrada valem para qualquer sinal; raiz
+    admite zero.
+    """
     v = np.asarray(v, dtype=float)
     if tipo == "identidade":
         return v
+    if tipo == "quadrada":
+        return v ** 2
+    if tipo == "raiz":
+        if np.any(v < 0):
+            raise ValueError("raiz exige valores não negativos")
+        return np.sqrt(v)
     if np.any(v <= 0):
         raise ValueError(f"{tipo} exige valores positivos")
     if tipo == "log":
         return np.log(v)
-    if tipo == "raiz":
-        return np.sqrt(v)
     if tipo == "inversa":
         return 1.0 / v
+    if tipo == "inversa raiz":
+        return 1.0 / np.sqrt(v)
     if tipo == "inversa quadrada":
         return 1.0 / v ** 2
     raise ValueError(tipo)
 
 
 def inverter(v, tipo: str):
-    """Desfaz a transformação, voltando à escala original."""
+    """Desfaz a transformação, voltando à escala original.
+
+    Quadrada: inversa é a raiz do valor ajustado, que só existe
+    para ajustado não negativo (fora disso, NaN e o modelo é
+    descartado na busca, como o erro de transformada inversa do
+    notebook).
+    """
     v = np.asarray(v, dtype=float)
     if tipo == "identidade":
         return v
@@ -52,10 +84,54 @@ def inverter(v, tipo: str):
         return np.exp(v)
     if tipo == "raiz":
         return v ** 2
+    if tipo == "quadrada":
+        with np.errstate(invalid="ignore"):
+            return np.sqrt(v)
     if tipo == "inversa":
         return 1.0 / v
+    if tipo == "inversa raiz":
+        return 1.0 / v ** 2
     if tipo == "inversa quadrada":
-        return 1.0 / np.sqrt(v)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return 1.0 / np.sqrt(v)
+    raise ValueError(tipo)
+
+
+def _derivada_transformacao(v: float, tipo: str) -> float:
+    """d(transformada)/d(original) no ponto v, para elasticidades."""
+    if tipo == "identidade":
+        return 1.0
+    if tipo == "quadrada":
+        return 2.0 * v
+    if tipo == "raiz":
+        return 0.5 / math.sqrt(v) if v > 0 else math.nan
+    if tipo == "log":
+        return 1.0 / v
+    if tipo == "inversa":
+        return -1.0 / v ** 2
+    if tipo == "inversa raiz":
+        return -0.5 * v ** -1.5
+    if tipo == "inversa quadrada":
+        return -2.0 * v ** -3
+    raise ValueError(tipo)
+
+
+def _derivada_inversa(vt: float, tipo: str) -> float:
+    """d(original)/d(transformada) no ponto transformado vt."""
+    if tipo == "identidade":
+        return 1.0
+    if tipo == "log":
+        return math.exp(vt)
+    if tipo == "raiz":
+        return 2.0 * vt
+    if tipo == "quadrada":
+        return 0.5 / math.sqrt(vt) if vt > 0 else math.nan
+    if tipo == "inversa":
+        return -1.0 / vt ** 2
+    if tipo == "inversa raiz":
+        return -2.0 / vt ** 3
+    if tipo == "inversa quadrada":
+        return -0.5 * vt ** -1.5 if vt > 0 else math.nan
     raise ValueError(tipo)
 
 
@@ -193,18 +269,18 @@ def ler_csv(texto: str):
         raise ValueError("Amostra muito pequena (mínimo prático: 8 dados).")
     if len(cabecalho) - 1 > 8:
         raise ValueError(
-            "Máximo de 8 variáveis nesta versão (busca exaustiva 5^(k+1)).")
+            "Máximo de 8 variáveis nesta versão (7 transformações por variável).")
     return cabecalho[0], cabecalho[1:], arr[:, 0], arr[:, 1:], \
         np.array(avaliando, dtype=float), ids, id_avaliando, numeracao
 
 
-def _candidatas(matriz: np.ndarray):
+def _candidatas(matriz: np.ndarray, tipos):
     """Colunas transformadas (variáveis, tipos, n) e validade."""
     k, n = matriz.shape[1], matriz.shape[0]
-    cand = np.zeros((k, len(TIPOS), n))
-    valida = np.ones((k, len(TIPOS)), dtype=bool)
+    cand = np.zeros((k, len(tipos), n))
+    valida = np.ones((k, len(tipos)), dtype=bool)
     for j in range(k):
-        for t, tipo in enumerate(TIPOS):
+        for t, tipo in enumerate(tipos):
             try:
                 cand[j, t] = transformar(matriz[:, j], tipo)
             except ValueError:
@@ -212,16 +288,18 @@ def _candidatas(matriz: np.ndarray):
     return cand, valida
 
 
-def _avaliar_lote(x_lote, y_lote, tipo_y, y_original):
-    """MQO em lote via QR empilhado, com os dois R² vetorizados.
+def _avaliar_lote(x_lote, y_lote, tipo_y, y_original, x0_lote, tipos):
+    """MQO em lote via QR empilhado, métricas do notebook vetorizadas.
 
-    R² da regressão: na escala transformada (linearização).
-    R² da estimativa: entre preço real e estimado, escala original.
-    Em avaliação não se usa PRESS como critério, inclusive pelo
-    tamanho usual da amostra; a seleção é por R², com os dois
-    critérios apresentados para discricionariedade do avaliador.
+    Além dos dois R², calcula por modelo: pior significância dos
+    regressores (psig, sem a constante), significância do F,
+    valor estimado do avaliando e amplitude do IC de 80% — as
+    colunas com que o notebook ordena e filtra os modelos.
+    R² da regressão: escala transformada. R² da estimativa:
+    preço real contra estimado, escala original. Sem PRESS.
     """
     modelos, n, p = x_lote.shape
+    gl = n - p
     escala = np.linalg.norm(x_lote, axis=1, keepdims=True)
     escala[escala == 0] = 1.0
     q, r = np.linalg.qr(x_lote / escala)
@@ -234,66 +312,155 @@ def _avaliar_lote(x_lote, y_lote, tipo_y, y_original):
     centrado = y_lote - y_lote.mean(axis=1, keepdims=True)
     sst = np.einsum("mn,mn->m", centrado, centrado)
     r2 = 1 - sse / sst
-    r2_ajustado = 1 - (1 - r2) * (n - 1) / (n - p)
+    r2_ajustado = 1 - (1 - r2) * (n - 1) / gl
     sst_original = float(((y_original - y_original.mean()) ** 2).sum())
     r2_estimativa = np.empty(modelos)
-    for t, tipo in enumerate(TIPOS):
+    # Coeficientes e erros-padrão em lote: beta = R^-1 Q'y,
+    # desfazendo a escala das colunas.
+    # Pseudo-inversa: modelo singular no lote não derruba os demais;
+    # ele é descartado depois pelo critério de regularidade.
+    r_inv = np.linalg.pinv(r)
+    beta_esc = np.einsum("mij,mj->mi", r_inv, proj)
+    beta = beta_esc / escala[:, 0, :]
+    diag_xtx_inv = np.einsum("mij,mij->mi", r_inv, r_inv) / escala[:, 0, :] ** 2
+    s2 = sse / gl
+    se = np.sqrt(np.maximum(diag_xtx_inv, 0) * s2[:, None])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        tval = beta / se
+    pval = 2 * stats.t.sf(np.abs(tval), gl)
+    psig = pval[:, 1:].max(axis=1) if p > 1 else np.ones(modelos)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        f_stat = (r2 / (p - 1)) / ((1 - r2) / gl)
+    sig_f = stats.f.sf(f_stat, p - 1, gl)
+    # Valor do avaliando e IC de 80% da média, por modelo.
+    media_x0 = np.einsum("mi,mi->m", x0_lote, beta)
+    x0_esc = x0_lote / escala[:, 0, :]
+    w = np.einsum("mji,mj->mi", r_inv, x0_esc)
+    alav_x0 = np.einsum("mi,mi->m", w, w)
+    margem = float(stats.t.ppf(0.90, gl)) * np.sqrt(
+        np.maximum(s2 * alav_x0, 0))
+    valor = np.empty(modelos)
+    amp_ic = np.empty(modelos)
+    for t, tipo in enumerate(tipos):
         mascara = tipo_y == t
-        if mascara.any():
-            estimado = inverter(ajustado[mascara], tipo)
-            sse_original = np.einsum(
-                "mn,mn->m", y_original - estimado, y_original - estimado)
-            r2_estimativa[mascara] = 1 - sse_original / sst_original
-    return regular, r2, r2_ajustado, r2_estimativa
+        if not mascara.any():
+            continue
+        estimado = inverter(ajustado[mascara], tipo)
+        sse_original = np.einsum(
+            "mn,mn->m", y_original - estimado, y_original - estimado)
+        r2_estimativa[mascara] = 1 - sse_original / sst_original
+        valor[mascara] = inverter(media_x0[mascara], tipo)
+        inferior = inverter(media_x0[mascara] - margem[mascara], tipo)
+        superior = inverter(media_x0[mascara] + margem[mascara], tipo)
+        amp_ic[mascara] = (np.abs(superior - inferior)
+                           / np.abs(valor[mascara]))
+    return {"regular": regular, "r2": r2, "r2_ajustado": r2_ajustado,
+            "r2_estimativa": r2_estimativa, "psig": psig,
+            "sig_f": sig_f, "valor": valor, "amp_ic": amp_ic}
 
 
-def buscar(y: np.ndarray, x: np.ndarray):
-    """Busca vetorizada de transformações; seleção por R².
+def buscar(y: np.ndarray, x: np.ndarray, avaliando: np.ndarray,
+           tipos=TIPOS):
+    """Busca vetorizada das 7 transformações; seleção por R².
 
-    Retorna todos os modelos válidos com R² da estimativa (escala
-    original) e R² da regressão (linearização).
+    Retorna todos os modelos válidos com R² da estimativa, R² da
+    regressão, pior significância, significância do F, valor e
+    amplitude do IC de 80%. Acima de MAX_MODELOS combinações,
+    amostra determinística como no notebook (semente 1985),
+    sempre incluindo o modelo sem transformação.
     """
     n, k = x.shape
-    cand_x, valida_x = _candidatas(x)
-    cand_y, valida_y = _candidatas(y.reshape(-1, 1))
+    tipos = tuple(tipos)
+    cand_x, valida_x = _candidatas(x, tipos)
+    cand_y, valida_y = _candidatas(y.reshape(-1, 1), tipos)
     cand_y, valida_y = cand_y[0], valida_y[0]
-    n_tipos = len(TIPOS)
-    total_x = n_tipos ** k
-    digitos = (np.arange(total_x)[:, None]
-               // n_tipos ** np.arange(k - 1, -1, -1)) % n_tipos
-    valida_combo = valida_x[np.arange(k)[None, :], digitos].all(axis=1)
-    melhores = []
-    avaliadas = 0
-    for inicio in range(0, total_x, TAMANHO_LOTE):
-        fim = min(inicio + TAMANHO_LOTE, total_x)
-        dig = digitos[inicio:fim]
-        desenho = np.empty((fim - inicio, n, k + 1))
-        desenho[:, :, 0] = 1.0
+    cand_av, valida_av = _candidatas(avaliando.reshape(1, -1), tipos)
+    cand_av = cand_av[:, :, 0]
+    # Validade no avaliando, por variável e tipo.
+    valida_av_x = np.ones((k, len(tipos)), dtype=bool)
+    for j in range(k):
+        for t, tipo in enumerate(tipos):
+            try:
+                transformar(avaliando[j:j + 1], tipo)
+            except ValueError:
+                valida_av_x[j, t] = False
+    n_tipos = len(tipos)
+    total = n_tipos ** (k + 1)
+    exaustiva = total <= MAX_MODELOS
+    if exaustiva:
+        combos = np.arange(total)
+    else:
+        rng = np.random.default_rng(1985)
+        extras = []
+        if "identidade" in tipos:
+            extras = [sum(tipos.index("identidade") * n_tipos ** i
+                          for i in range(k + 1))]
+        combos = np.unique(np.concatenate(
+            [rng.integers(0, total, MAX_MODELOS), extras]))
+    digitos = (combos[:, None]
+               // n_tipos ** np.arange(k, -1, -1)) % n_tipos
+    dig_x, dig_y = digitos[:, :k], digitos[:, k]
+    valida_combo = (valida_x[np.arange(k)[None, :], dig_x].all(axis=1)
+                    & valida_av_x[np.arange(k)[None, :], dig_x].all(axis=1)
+                    & valida_y[dig_y])
+    modelos = []
+    for inicio in range(0, len(combos), TAMANHO_LOTE):
+        fim = min(inicio + TAMANHO_LOTE, len(combos))
+        dig = dig_x[inicio:fim]
+        desenho_lote = np.empty((fim - inicio, n, k + 1))
+        desenho_lote[:, :, 0] = 1.0
+        x0_lote = np.empty((fim - inicio, k + 1))
+        x0_lote[:, 0] = 1.0
         for j in range(k):
-            desenho[:, :, j + 1] = cand_x[j, dig[:, j], :]
-        x_lote = np.repeat(desenho, n_tipos, axis=0)
-        y_lote = np.tile(cand_y, (fim - inicio, 1))
-        tipo_y = np.tile(np.arange(n_tipos), fim - inicio)
-        valida = (np.repeat(valida_combo[inicio:fim], n_tipos)
-                  & valida_y[tipo_y])
-        regular, r2, r2a, r2e = _avaliar_lote(x_lote, y_lote, tipo_y, y)
-        ok = valida & regular & np.isfinite(r2e) & np.isfinite(r2)
-        avaliadas += int(ok.sum())
+            desenho_lote[:, :, j + 1] = cand_x[j, dig[:, j], :]
+            x0_lote[:, j + 1] = cand_av[j, dig[:, j]]
+        y_lote = cand_y[dig_y[inicio:fim]]
+        tipo_y = dig_y[inicio:fim]
+        met = _avaliar_lote(desenho_lote, y_lote, tipo_y, y,
+                            x0_lote, tipos)
+        ok = (valida_combo[inicio:fim] & met["regular"]
+              & np.isfinite(met["r2_estimativa"])
+              & np.isfinite(met["r2"]) & np.isfinite(met["valor"])
+              & (met["valor"] > 0))
         for idx in np.flatnonzero(ok):
-            ix, ty = divmod(int(idx), n_tipos)
-            melhores.append({
-                "tipo_y": TIPOS[ty],
-                "tipos_x": [TIPOS[d] for d in dig[ix]],
-                "r2_regressao": float(r2[idx]),
-                "r2_ajustado": float(r2a[idx]),
-                "r2_estimativa": float(r2e[idx]),
+            modelos.append({
+                "tipo_y": tipos[tipo_y[idx]],
+                "tipos_x": [tipos[d] for d in dig[idx]],
+                "r2_regressao": float(met["r2"][idx]),
+                "r2_ajustado": float(met["r2_ajustado"][idx]),
+                "r2_estimativa": float(met["r2_estimativa"][idx]),
                 "r2_estimativa_ajustado": float(
-                    1 - (1 - r2e[idx]) * (len(y) - 1)
-                    / (len(y) - x.shape[1] - 1)),
+                    1 - (1 - met["r2_estimativa"][idx]) * (n - 1)
+                    / (n - k - 1)),
+                "pior_significancia": float(met["psig"][idx]),
+                "significancia_f": float(met["sig_f"][idx]),
+                "valor_estimado": float(met["valor"][idx]),
+                "amplitude_ic80": float(met["amp_ic"][idx]),
             })
-    if not melhores:
+    if not modelos:
         raise ValueError("Nenhuma combinação válida de transformações.")
-    return melhores, avaliadas
+    # Notas do notebook: soma dos postos (significância, R² da
+    # estimativa, amplitude); menor nota, melhor combinação.
+    def postos(chave, reverso=False):
+        ordem = sorted(range(len(modelos)),
+                       key=lambda i: modelos[i][chave],
+                       reverse=reverso)
+        nota = [0] * len(modelos)
+        for posicao, i in enumerate(ordem, start=1):
+            nota[i] = posicao
+        return nota
+
+    nota_sig = postos("pior_significancia")
+    nota_r2 = postos("r2_estimativa", reverso=True)
+    nota_amp = postos("amplitude_ic80")
+    for i, modelo in enumerate(modelos):
+        modelo["nota_combinada"] = nota_sig[i] + nota_r2[i] + nota_amp[i]
+        # Filtro do notebook com os limites padrão dele.
+        modelo["atende_criterios_notebook"] = bool(
+            modelo["r2_estimativa"] >= 0.6
+            and modelo["pior_significancia"] <= 0.1
+            and modelo["amplitude_ic80"] <= 0.3)
+    return modelos, len(modelos), exaustiva
 
 
 def desenho(x: np.ndarray, tipos_x) -> np.ndarray:
@@ -422,27 +589,272 @@ def estimar(ajuste, avaliando, tipo_y, tipos_x):
     }
 
 
-def bootstrap(y, x, avaliando, tipo_y, tipos_x):
-    """Bootstrap percentil de pares, semente fixa, como no notebook."""
+def bootstrap(y, x, avaliando, tipo_y, tipos_x, nomes_x=None):
+    """Bootstrap percentil de pares, semente fixa, como no notebook.
+
+    Além do IC percentil de 95%, traz o que o notebook detalha:
+    mediana e quartis da distribuição empírica, IC de 80%
+    bootstrap com amplitude, distribuição do R² da estimativa e
+    dos coeficientes (mediana e IC de 80% de cada um).
+    """
     rng = np.random.default_rng(SEMENTE)
     n = len(y)
-    valores = []
+    X = desenho(x, tipos_x)
+    yt = transformar(y, tipo_y)
+    x0 = desenho(avaliando.reshape(1, -1), tipos_x)[0]
+    sst = float(((y - y.mean()) ** 2).sum())
+    valores, r2s, betas = [], [], []
     for _ in range(N_BOOTSTRAP):
         idx = rng.integers(0, n, n)
         try:
-            ajuste = ajustar(y[idx], x[idx], tipo_y, tipos_x)
-            valores.append(
-                estimar(ajuste, avaliando, tipo_y, tipos_x)["valor_estimado"])
+            beta, *_ = np.linalg.lstsq(X[idx], yt[idx], rcond=None)
+            valor = float(inverter(x0 @ beta, tipo_y))
+            estimado = inverter(X @ beta, tipo_y)
+            r2e = 1 - float(((y - estimado) ** 2).sum()) / sst
         except (ValueError, ZeroDivisionError, FloatingPointError,
                 np.linalg.LinAlgError):
             continue
-    valores = np.array([v for v in valores if math.isfinite(v)])
+        if math.isfinite(valor) and math.isfinite(r2e):
+            valores.append(valor)
+            r2s.append(r2e)
+            betas.append(beta)
+    valores = np.array(valores)
+    r2s = np.array(r2s)
+    betas = np.array(betas)
+    mediana = float(np.median(valores))
+    ic80_inf = float(np.quantile(valores, 0.10))
+    ic80_sup = float(np.quantile(valores, 0.90))
+    termos = ["constante"] + list(nomes_x or
+                                  [f"x{j + 1}" for j in range(x.shape[1])])
     return {
         "replicacoes_validas": int(len(valores)),
         "media_bootstrap": float(valores.mean()),
+        "mediana_bootstrap": mediana,
+        "quartil1_bootstrap": float(np.quantile(valores, 0.25)),
+        "quartil3_bootstrap": float(np.quantile(valores, 0.75)),
+        "ic80_inferior": ic80_inf,
+        "ic80_superior": ic80_sup,
+        "ic80_amplitude_percentual": 100.0 * (ic80_sup - ic80_inf) / mediana,
         "ic_percentil_inferior": float(np.quantile(valores, ALFA / 2)),
         "ic_percentil_superior": float(np.quantile(valores, 1 - ALFA / 2)),
+        "r2_estimativa_mediana": float(np.median(r2s)),
+        "r2_estimativa_ic80": [float(np.quantile(r2s, 0.10)),
+                               float(np.quantile(r2s, 0.90))],
+        "coeficientes": [
+            {"termo": termos[j],
+             "mediana": float(np.median(betas[:, j])),
+             "ic80_inferior": float(np.quantile(betas[:, j], 0.10)),
+             "ic80_superior": float(np.quantile(betas[:, j], 0.90))}
+            for j in range(betas.shape[1])],
+        "valores": [float(v) for v in valores],
     }
+
+
+def testes_normalidade(residuo_padronizado):
+    """Bateria de normalidade do notebook sobre resíduos padronizados.
+
+    Qui-quadrado (método do notebook), Shapiro-Wilk,
+    D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov e
+    Jarque-Bera, com leitura a 5%. Amostra pequena: leitura de
+    apoio, não veredito — a frequência/histograma continua sendo
+    a leitura principal, como na norma.
+    """
+    r = np.asarray(residuo_padronizado, dtype=float)
+    n = len(r)
+
+    def leitura(p):
+        return ("semelhante a gaussiana (não rejeita H0)" if p > 0.05
+                else "não se assemelha a gaussiana (rejeita H0)")
+
+    testes = []
+    # Qui-quadrado como no notebook: histograma automático contra
+    # frequências esperadas da normal ajustada (média e desvio).
+    try:
+        f_obs, bins = np.histogram(r, bins="auto")
+        cdf = stats.norm.cdf(bins, loc=r.mean(), scale=r.std(ddof=1))
+        f_exp = np.diff(cdf) * n
+        f_exp = f_exp * n / f_exp.sum()
+        estat, p = stats.chisquare(f_obs, f_exp=f_exp)
+        testes.append({"teste": "Qui-quadrado", "estatistica": float(estat),
+                       "p_valor": float(p), "leitura": leitura(p)})
+    except Exception:
+        pass
+    estat, p = stats.shapiro(r)
+    testes.append({"teste": "Shapiro-Wilk", "estatistica": float(estat),
+                   "p_valor": float(p), "leitura": leitura(p)})
+    if n >= 8:
+        estat, p = stats.normaltest(r)
+        testes.append({"teste": "D'Agostino-Pearson",
+                       "estatistica": float(estat), "p_valor": float(p),
+                       "leitura": leitura(p)})
+    ad = stats.anderson(r, dist="norm")
+    # Índice 2 = nível de 5% na tabela do scipy.
+    critico = float(ad.critical_values[2])
+    testes.append({
+        "teste": "Anderson-Darling", "estatistica": float(ad.statistic),
+        "p_valor": None, "valor_critico_5": critico,
+        "leitura": ("semelhante a gaussiana (não rejeita H0)"
+                    if ad.statistic < critico else
+                    "não se assemelha a gaussiana (rejeita H0)")})
+    estat, p = stats.kstest(r, "norm")
+    testes.append({"teste": "Kolmogorov-Smirnov",
+                   "estatistica": float(estat), "p_valor": float(p),
+                   "leitura": leitura(p)})
+    estat, p = stats.jarque_bera(r)
+    testes.append({"teste": "Jarque-Bera", "estatistica": float(estat),
+                   "p_valor": float(p), "leitura": leitura(p)})
+    return testes
+
+
+def pca_variaveis(x, nomes_x):
+    """PCA das explicativas padronizadas, como no notebook.
+
+    Autovalores da matriz de correlação, variância explicada,
+    cargas (loadings) e variáveis relevantes: |carga| >= 0,8 nas
+    componentes que acumulam até 80% da variância.
+    """
+    desvio = x.std(axis=0, ddof=1)
+    validas = desvio > 0
+    if validas.sum() < 2:
+        return None
+    z = (x[:, validas] - x[:, validas].mean(axis=0)) / desvio[validas]
+    corr = np.corrcoef(z, rowvar=False)
+    autovalores, autovetores = np.linalg.eigh(corr)
+    ordem = np.argsort(autovalores)[::-1]
+    autovalores = np.maximum(autovalores[ordem], 0)
+    autovetores = autovetores[:, ordem]
+    variancia = autovalores / autovalores.sum()
+    cargas = autovetores * np.sqrt(autovalores)
+    acumulado = np.cumsum(variancia)
+    n_comp = int(np.argmax(acumulado >= 0.8)) + 1
+    nomes = [nomes_x[j] for j in range(len(nomes_x)) if validas[j]]
+    relevantes = [nomes[i] for i in range(len(nomes))
+                  if np.any(np.abs(cargas[i, :n_comp]) >= 0.8)]
+    return {
+        "variaveis": nomes,
+        "autovalores": [float(v) for v in autovalores],
+        "variancia_percentual": [100.0 * float(v) for v in variancia],
+        "variancia_acumulada_percentual":
+            [100.0 * float(v) for v in acumulado],
+        "cargas": [[float(v) for v in linha] for linha in cargas],
+        "componentes_ate_80": n_comp,
+        "variaveis_relevantes": relevantes,
+    }
+
+
+def equacao_estimativa(nome_y, nomes_x, tipo_y, tipos_x, beta):
+    """Equação do modelo escolhido, como o notebook monta."""
+    def forma(nome, tipo):
+        return {"identidade": nome, "quadrada": f"{nome}²",
+                "raiz": f"√{nome}", "log": f"ln({nome})",
+                "inversa": f"1/{nome}", "inversa raiz": f"1/√{nome}",
+                "inversa quadrada": f"1/{nome}²"}[tipo]
+
+    termos = [f"{beta[0]:.6g}"]
+    for j, tipo in enumerate(tipos_x):
+        sinal = "+" if beta[j + 1] >= 0 else "-"
+        termos.append(f"{sinal} {abs(beta[j + 1]):.6g}·"
+                      f"{forma(nomes_x[j], tipo)}")
+    return f"{forma(nome_y, tipo_y)} = " + " ".join(termos)
+
+
+def elasticidades(avaliando, nomes_x, tipo_y, tipos_x, beta, valor):
+    """Elasticidade de cada variável no ponto do avaliando.
+
+    Exigida na análise do modelo para o Grau III (coerência e
+    elasticidades em torno do ponto de estimação). Derivada pela
+    regra da cadeia das transformações escolhidas.
+    """
+    x0t = desenho(avaliando.reshape(1, -1), tipos_x)[0]
+    media_t = float(x0t @ beta)
+    dy_dyt = _derivada_inversa(media_t, tipo_y)
+    saida = []
+    for j, tipo in enumerate(tipos_x):
+        derivada = dy_dyt * beta[j + 1] * _derivada_transformacao(
+            float(avaliando[j]), tipo)
+        saida.append({
+            "variavel": nomes_x[j],
+            "derivada": float(derivada),
+            "elasticidade": float(derivada * avaliando[j] / valor)
+            if valor else math.nan,
+        })
+    return saida
+
+
+def boxcox_continuo(y, x, avaliando, nomes_x):
+    """Box-Cox contínuo do notebook: melhor R² e menor amplitude.
+
+    Otimiza os expoentes de todas as variáveis e do preço em
+    [-2, 2] (L-BFGS-B, partida em 1). Só com valores positivos;
+    com dummy/zero, declara indisponível em vez de forçar.
+    """
+    if np.any(y <= 0) or np.any(x <= 0) or np.any(avaliando <= 0):
+        return {"disponivel": False,
+                "motivo": "exige preço, variáveis e avaliando positivos"}
+    from scipy import optimize
+
+    def transformar_exp(v, lam):
+        return np.log(v) if abs(lam) < 1e-10 else v ** lam
+
+    def inverter_exp(v, lam):
+        if abs(lam) < 1e-10:
+            return np.exp(v)
+        with np.errstate(invalid="ignore"):
+            return v ** (1.0 / lam)
+
+    def ajustar_exp(lams):
+        X = np.column_stack(
+            [np.ones(len(y))]
+            + [transformar_exp(x[:, j], lams[j])
+               for j in range(x.shape[1])])
+        yt = transformar_exp(y, lams[-1])
+        beta, *_ = np.linalg.lstsq(X, yt, rcond=None)
+        return X, yt, beta
+
+    def objetivo_r2(lams):
+        try:
+            X, yt, beta = ajustar_exp(lams)
+            estimado = inverter_exp(X @ beta, lams[-1])
+            if not np.all(np.isfinite(estimado)):
+                return 1e6
+            sst = float(((y - y.mean()) ** 2).sum())
+            return float(((y - estimado) ** 2).sum()) / sst
+        except Exception:
+            return 1e6
+
+    def objetivo_amp(lams):
+        try:
+            X, yt, beta = ajustar_exp(lams)
+            residuo = yt - X @ beta
+            gl = len(y) - X.shape[1]
+            s = math.sqrt(float(residuo @ residuo) / gl)
+            x0 = np.array([1.0] + [transformar_exp(avaliando[j], lams[j])
+                                   for j in range(x.shape[1])])
+            alav = float(x0 @ np.linalg.pinv(X.T @ X) @ x0)
+            margem = float(stats.t.ppf(0.90, gl)) * s * math.sqrt(alav)
+            media = float(x0 @ beta)
+            valor = float(inverter_exp(media, lams[-1]))
+            inferior = float(inverter_exp(media - margem, lams[-1]))
+            superior = float(inverter_exp(media + margem, lams[-1]))
+            if not all(map(math.isfinite, [valor, inferior, superior])):
+                return 1e6
+            return abs(superior - inferior) / abs(valor)
+        except Exception:
+            return 1e6
+
+    saida = {"disponivel": True}
+    for chave, objetivo in (("melhor_r2", objetivo_r2),
+                            ("menor_amplitude", objetivo_amp)):
+        resultado = optimize.minimize(
+            objetivo, np.ones(x.shape[1] + 1), method="L-BFGS-B",
+            bounds=[(-2.0, 2.0)] * (x.shape[1] + 1))
+        lams = [float(v) for v in resultado.x]
+        saida[chave] = {
+            "expoentes": dict(zip(list(nomes_x) + ["preço"], lams)),
+            "r2_estimativa": float(1 - objetivo_r2(lams)),
+            "amplitude_ic80": float(objetivo_amp(lams)),
+        }
+    return saida
 
 
 LIMITE_CORRELACAO = 0.8
@@ -554,19 +966,31 @@ def _classe_correlacao(r):
     return "nula"
 
 
-def analise_textual(modelo, ajuste, estimativa, nomes_x):
+def analise_textual(modelo, ajuste, estimativa, nomes_x,
+                    r_estimativa=None, n=None):
     """Bloco de texto da análise, pronto para colar no laudo.
 
     Segue a redação clássica dos softwares de avaliação: Ra² da
     estimativa (escala original) e da regressão (linearização),
-    R = raiz do R² da estimativa (correlação entre valor real e estimado), significâncias dos regressores
+    R da estimativa (correlação entre valor real e estimado,
+    como no notebook), significâncias dos regressores
     (constante primeiro, como na tabela de coeficientes), teste F,
     intervalo de predição de 80% e campo de arbítrio de 15%.
     Significância é o p-valor em percentual; regressor é dito
     significante quando a significância não passa de 10%, teto
     usual de fundamentação na NBR 14653-2.
     """
-    r = math.sqrt(max(modelo["r2_estimativa"], 0.0))
+    r = (r_estimativa if r_estimativa is not None
+         else math.sqrt(max(modelo["r2_estimativa"], 0.0)))
+
+    def classe_r2(v):
+        if v < 0.6:
+            return ", valor muito baixo"
+        if v < 0.8:
+            return ", valor aceitável"
+        if v < 0.9:
+            return ", valor bom"
+        return ", valor ótimo"
     significancias = [100.0 * float(p) for p in ajuste["p"]]
     termos = ["constante"] + list(nomes_x)
     # Maior significância entre as variáveis (sem a constante,
@@ -596,11 +1020,20 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x):
         _fmt_percentual(s) for s in significancias) + "]"
     return "\n".join([
         "ANÁLISE DE DETERMINAÇÃO E CORRELAÇÃO",
+        "O coeficiente de determinação da estimativa é "
+        f"R²={_fmt(modelo['r2_estimativa'])}"
+        f"{classe_r2(modelo['r2_estimativa'])}",
+        "O coeficiente de determinação da regressão é "
+        f"R²={_fmt(modelo['r2_regressao'])}"
+        f"{classe_r2(modelo['r2_regressao'])}.",
+        f"{ajuste['gl']} graus de liberdade do erro",
+        f"{(n - 1) if n else ajuste['gl']} graus de liberdade "
+        "da regressão",
         "O coeficiente de determinação da estimativa ajustado é "
         f"Ra²= {_fmt(modelo['r2_estimativa_ajustado'])}",
         "O coeficiente de determinação da regressão ajustado é "
         f"Ra²= {_fmt(modelo['r2_ajustado'])}",
-        f"O coeficiente de correlação da regressão é R={_fmt(r)}, "
+        f"O coeficiente de correlação da estimativa é R={_fmt(r)}, "
         f"correlação {_classe_correlacao(r)}.",
         "TESTE DE HIPÓTESE DOS REGRESSORES",
         f"As significâncias dos regressores são, respectivamente "
@@ -612,6 +1045,15 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x):
         f"O valor de F de Fisher-Snedecor é F= {_fmt(ajuste['f'])} "
         f"{leitura_f}, Significância = "
         f"{_fmt_percentual(sig_f, casas=4)}",
+        "VALOR ESTIMADO E INTERVALO DE CONFIANÇA DE 80%",
+        "O valor estimado do imóvel pelo modelo é "
+        f"{_fmt_reais(estimativa['valor_estimado'])}",
+        "O valor mínimo estimado no intervalo de confiança de 80% é "
+        f"{_fmt_reais(estimativa['ic80_inferior'])}",
+        "O valor máximo estimado no intervalo de confiança de 80% é "
+        f"{_fmt_reais(estimativa['ic80_superior'])}",
+        "A amplitude do intervalo de confiança da estimativa é "
+        f"{_fmt(estimativa['ic80_amplitude_percentual'], 2)}%",
         "VALORES MÍNIMO E MÁXIMO NO INTERVALO DE PREDIÇÃO DE 80%",
         "A amplitude do intervalo de predição é "
         f"{_fmt(estimativa['intervalo_predicao80_amplitude_percentual'], 2)}%",
@@ -627,33 +1069,55 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x):
     ])
 
 
-def analisar_csv(texto: str, escolha: str = "") -> str:
+def analisar_csv(texto: str, escolha: str = "",
+                 opcoes: str = "") -> str:
     """CSV -> JSON. Sem escolha, padrão: maior R² da estimativa.
 
     A tabela traz a união dos 10 maiores R² da estimativa (escala
     original) com os 10 maiores R² da regressão (linearização),
     para o avaliador escolher com discricionariedade. `escolha` é
     JSON {"tipo_y": ..., "tipos_x": [...]} do modelo clicado.
+    `opcoes` é JSON {"excluir": [ids], "tipos": [...]}, espelhando
+    os checkboxes do notebook: dados retirados no saneamento e
+    transformações permitidas. Nada é excluído sem o avaliador
+    indicar o identificador.
     """
     nome_y, nomes_x, y, x, avaliando, ids, id_avaliando, numeracao = \
         ler_csv(texto)
-    modelos, avaliadas = buscar(y, x)
+    op = json.loads(opcoes) if opcoes else {}
+    excluir = [str(v) for v in op.get("excluir", [])]
+    tipos_permitidos = [t for t in op.get("tipos", TIPOS) if t in TIPOS]
+    if not tipos_permitidos:
+        raise ValueError("Selecione ao menos uma transformação.")
+    if excluir:
+        manter = [i for i, ident in enumerate(ids)
+                  if ident not in set(excluir)]
+        if len(manter) < 8:
+            raise ValueError("Exclusões deixam menos de 8 dados.")
+        y, x = y[manter], x[manter]
+        ids = [ids[i] for i in manter]
+    modelos, avaliadas, busca_exaustiva = buscar(
+        y, x, avaliando, tipos=tipos_permitidos)
     por_estimativa = sorted(
         modelos, key=lambda m: m["r2_estimativa"], reverse=True)
     por_regressao = sorted(
         modelos, key=lambda m: m["r2_regressao"], reverse=True)
+    por_combinada = sorted(modelos, key=lambda m: m["nota_combinada"])
+    por_significancia = sorted(
+        modelos, key=lambda m: m["pior_significancia"])
+    por_amplitude = sorted(modelos, key=lambda m: m["amplitude_ic80"])
+    que_atendem = [m for m in por_combinada
+                   if m["atende_criterios_notebook"]]
     tabela = {}
     for criterio, lista in (("estimativa", por_estimativa),
-                            ("regressao", por_regressao)):
+                            ("regressao", por_regressao),
+                            ("combinada", por_combinada),
+                            ("significancia", por_significancia),
+                            ("amplitude", por_amplitude)):
         for posicao, modelo in enumerate(lista[:10], start=1):
             item = tabela.setdefault(_chave(modelo), dict(modelo))
             item.setdefault("criterios", []).append(criterio)
             item[f"posicao_{criterio}"] = posicao
-    for item in tabela.values():
-        ajuste_item = ajustar(y, x, item["tipo_y"], item["tipos_x"])
-        item["valor_estimado"] = estimar(
-            ajuste_item, avaliando, item["tipo_y"],
-            item["tipos_x"])["valor_estimado"]
     tabela = sorted(tabela.values(),
                     key=lambda m: m["r2_estimativa"], reverse=True)
     if escolha:
@@ -669,7 +1133,8 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
     ajuste = ajustar(y, x, melhor["tipo_y"], melhor["tipos_x"])
     estimativa = estimar(ajuste, avaliando, melhor["tipo_y"],
                          melhor["tipos_x"])
-    boot = bootstrap(y, x, avaliando, melhor["tipo_y"], melhor["tipos_x"])
+    boot = bootstrap(y, x, avaliando, melhor["tipo_y"],
+                     melhor["tipos_x"], nomes_x)
     n, k = x.shape
     sinalizados = []
     limite_cook = 4 / n
@@ -682,6 +1147,13 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         if ajuste["cook"][i] > limite_cook:
             motivos.append(
                 f"Cook = {ajuste['cook'][i]:.3f} > 4/n = {limite_cook:.3f}")
+        if ajuste["cook"][i] > 1:
+            motivos.append("Cook > 1 (influência atípica, critério "
+                           "do notebook)")
+        if abs(ajuste["padronizado"][i]) > 2:
+            motivos.append(
+                f"|padronizado| = {abs(ajuste['padronizado'][i]):.2f} "
+                "> 2 (outlier, critério do notebook)")
         if motivos:
             sinalizados.append({
                 "dado": ids[i],
@@ -712,6 +1184,79 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "dados": list(ids),
         "qq_dados": [ids[i] for i in ordem],
     }
+    # IC de 80% por dado (gráfico do notebook): estimado e banda
+    # de cada dado da amostra e do avaliando, ordenados pelo
+    # estimado.
+    X_desenho = desenho(x, melhor["tipos_x"])
+    x0 = desenho(avaliando.reshape(1, -1), melhor["tipos_x"])[0]
+    X_todos = np.vstack([X_desenho, x0])
+    medias_t = X_todos @ ajuste["beta"]
+    alav_todos = np.einsum("ni,ij,nj->n", X_todos,
+                           ajuste["xtx_inv"], X_todos)
+    margem_t = float(stats.t.ppf(0.90, ajuste["gl"])) * ajuste["s"] \
+        * np.sqrt(np.maximum(alav_todos, 0))
+    est_todos = inverter(medias_t, melhor["tipo_y"])
+    ic_inf_todos = inverter(medias_t - margem_t, melhor["tipo_y"])
+    ic_sup_todos = inverter(medias_t + margem_t, melhor["tipo_y"])
+    ic_inf_todos, ic_sup_todos = (np.minimum(ic_inf_todos, ic_sup_todos),
+                                  np.maximum(ic_inf_todos, ic_sup_todos))
+    ordem_ic = np.argsort(est_todos)
+    graficos["ic80"] = {
+        "dados": [list(ids) + [id_avaliando]][0],
+        "ordem": [int(i) for i in ordem_ic],
+        "estimado": [float(v) for v in est_todos],
+        "inferior": [float(v) for v in ic_inf_todos],
+        "superior": [float(v) for v in ic_sup_todos],
+        "observado": [float(v) for v in y] + [None],
+        "eh_avaliando": [False] * n + [True],
+    }
+    graficos["alavancagem"] = [float(v) for v in ajuste["alavancagem"]]
+    graficos["pairplot"] = {
+        "rotulos": [nome_y] + list(nomes_x),
+        "series": [[float(v) for v in y]]
+        + [[float(v) for v in x[:, j]] for j in range(k)],
+        "dados": list(ids),
+    }
+    # Tabela de resíduos por dado, como o notebook imprime:
+    # relativo na escala linearizada, padronizado, studentizado,
+    # Cook e alavancagem, com os critérios de outlier dele.
+    yt = transformar(y, melhor["tipo_y"])
+    residuo_relativo = ajuste["residuo"] / yt
+    residuos = [{
+        "dado": ids[i],
+        "observado": float(y[i]),
+        "estimado": float(estimado_original[i]),
+        "residuo_relativo_percentual": float(100 * residuo_relativo[i]),
+        "padronizado": float(ajuste["padronizado"][i]),
+        "studentizado": float(ajuste["studentizado"][i]),
+        "cook": float(ajuste["cook"][i]),
+        "alavancagem": float(ajuste["alavancagem"][i]),
+        "outlier_padronizado": bool(abs(ajuste["padronizado"][i]) > 2),
+        "influente_cook1": bool(ajuste["cook"][i] > 1),
+    } for i in range(n)]
+    n_outliers = sum(r["outlier_padronizado"] for r in residuos)
+    maiores_cook = sorted(residuos, key=lambda r: r["cook"],
+                          reverse=True)[:3]
+    r_estimativa = float(np.corrcoef(y, estimado_original)[0, 1])
+    # Modelo linear básico sem transformação, análise inicial do
+    # notebook para decidir a retirada de outliers.
+    try:
+        ajuste_linear = ajustar(y, x, "identidade",
+                                ["identidade"] * k)
+        est_linear = estimar(ajuste_linear, avaliando, "identidade",
+                             ["identidade"] * k)
+        modelo_linear = {
+            "r2_regressao": float(ajuste_linear["r2"]),
+            "pior_significancia": float(ajuste_linear["p"][1:].max()),
+            "significancia_f": float(ajuste_linear["f_p"]),
+            "valor_estimado": est_linear["valor_estimado"],
+            "ic80_inferior": est_linear["ic80_inferior"],
+            "ic80_superior": est_linear["ic80_superior"],
+            "ic80_amplitude_percentual":
+                est_linear["ic80_amplitude_percentual"],
+        }
+    except Exception:
+        modelo_linear = None
     # Aderência à normal pela distribuição de frequência, como na
     # Tabela 3 do artigo IBAPE-GO: leitura visual/tabular porque a
     # amostra pequena dificulta os testes formais de normalidade.
@@ -735,22 +1280,71 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "numeracao": numeracao,
         "micronumerosidade_ok": bool(n >= 3 * (k + 1)),
         "combinacoes_avaliadas": avaliadas,
+        "busca_exaustiva": busca_exaustiva,
+        "tipos_permitidos": tipos_permitidos,
+        "excluidos": excluir,
+        "transformacoes_disponiveis": [
+            {"tipo": t, "rotulo": ROTULOS_TRANSFORMACAO[t],
+             "expoente": EXPOENTES[t]} for t in TIPOS],
         "modelo": melhor,
         "criterio_padrao": criterio_padrao,
         "tabela_modelos": tabela,
         "top_estimativa": por_estimativa[:10],
         "top_regressao": por_regressao[:10],
+        "top_combinada": por_combinada[:10],
+        "top_significancia": por_significancia[:10],
+        "top_amplitude": por_amplitude[:10],
+        "modelos_que_atendem_criterios": len(que_atendem),
+        "top_que_atendem_criterios": que_atendem[:10],
+        "equacao": equacao_estimativa(
+            nome_y, nomes_x, melhor["tipo_y"], melhor["tipos_x"],
+            ajuste["beta"]),
+        "graus_liberdade_erro": int(ajuste["gl"]),
+        "graus_liberdade_regressao": int(n - 1),
+        "r_estimativa": r_estimativa,
+        "modelo_linear_basico": modelo_linear,
         "coeficientes": [
             {"termo": termo, "coeficiente": float(ajuste["beta"][i]),
              "erro_padrao": float(ajuste["se"][i]),
-             "t": float(ajuste["t"][i]), "p_valor": float(ajuste["p"][i])}
+             "t": float(ajuste["t"][i]), "p_valor": float(ajuste["p"][i]),
+             "ic80_inferior": float(
+                 ajuste["beta"][i]
+                 - stats.t.ppf(0.90, ajuste["gl"]) * ajuste["se"][i]),
+             "ic80_superior": float(
+                 ajuste["beta"][i]
+                 + stats.t.ppf(0.90, ajuste["gl"]) * ajuste["se"][i])}
             for i, termo in enumerate(["constante"] + nomes_x)],
         "diagnosticos": ajuste["diagnosticos"],
         "vif": {nomes_x[j]: ajuste["vif"][j] for j in range(k)},
         "sinalizados": sinalizados,
         "estimativa": estimativa,
         "analise_textual": analise_textual(
-            melhor, ajuste, estimativa, nomes_x),
+            melhor, ajuste, estimativa, nomes_x, r_estimativa, n),
+        "residuos": residuos,
+        "outliers_padronizado": {
+            "quantidade": int(n_outliers),
+            "percentual": 100.0 * n_outliers / n,
+            "dados": [r["dado"] for r in residuos
+                      if r["outlier_padronizado"]],
+            "acima_de_5_porcento": bool(n_outliers / n > 0.05),
+        },
+        "maiores_cook": maiores_cook,
+        "testes_normalidade": testes_normalidade(padronizado),
+        "normalidade_aderente_frequencia": bool(all(
+            f["dentro_da_faixa"] for f in normalidade_frequencia)),
+        "pca": pca_variaveis(x, nomes_x),
+        "elasticidades": elasticidades(
+            avaliando, nomes_x, melhor["tipo_y"], melhor["tipos_x"],
+            ajuste["beta"], estimativa["valor_estimado"]),
+        "extrapolacao": [
+            {"variavel": nomes_x[j], "avaliando": float(avaliando[j]),
+             "minimo_amostra": float(x[:, j].min()),
+             "maximo_amostra": float(x[:, j].max()),
+             "fora_da_amostra": bool(
+                 avaliando[j] < x[:, j].min()
+                 or avaliando[j] > x[:, j].max())}
+            for j in range(k)],
+        "boxcox_continuo": boxcox_continuo(y, x, avaliando, nomes_x),
         "bootstrap": boot,
         "graficos": graficos,
         "normalidade_frequencia": normalidade_frequencia,
@@ -759,7 +1353,17 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "correlacoes": correlacoes(
             y, x, nome_y, nomes_x, melhor["tipo_y"], melhor["tipos_x"]),
     }
-    return json.dumps(resultado, ensure_ascii=False)
+    def limpar(obj):
+        # JSON estrito para o navegador: NaN/Infinity viram null.
+        if isinstance(obj, float):
+            return obj if math.isfinite(obj) else None
+        if isinstance(obj, dict):
+            return {k: limpar(v) for k, v in obj.items()}
+        if isinstance(obj, (list, tuple)):
+            return [limpar(v) for v in obj]
+        return obj
+
+    return json.dumps(limpar(resultado), ensure_ascii=False)
 
 if __name__ == "__main__" and "pyodide" not in sys.modules:
     print(analisar_csv(exemplo_csv()))

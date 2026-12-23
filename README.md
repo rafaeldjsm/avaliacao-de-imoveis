@@ -72,67 +72,73 @@ com a codificação justificada no laudo.
 
 ## Método
 
-- **Transformações de variáveis:** identidade, log, raiz quadrada,
-  inversa e inversa quadrada, para o preço e para cada variável. A busca de combinações é
-  **vetorizada** (tensor de desenhos + QR em lote com numpy), sem loop
-  sobre modelos.
+- **Transformações de variáveis:** as **7 do notebook original**
+  (1/x², 1/x, 1/√x, ln(x), √x, x e x²), para o preço e para cada
+  variável, com a validade do notebook (zero exclui expoentes
+  negativos e log; negativo exclui raiz, log e inversas). A busca é
+  **vetorizada** (QR em lote com numpy), sem loop sobre modelos;
+  acima de 16.807 combinações, amostra determinística de
+  combinações, como no notebook. Checkboxes permitem restringir as
+  transformações e um campo permite retirar dados do saneamento
+  pelo identificador, como no notebook.
 - **Critério de escolha: R²**, como se faz em avaliação (não se usa
-  PRESS, inclusive pelo tamanho usual da amostra). A ferramenta
-  apresenta a união dos 10 modelos de maior **R² da estimativa**
-  (valor real × estimado, na escala original do preço) com os 10 de
-  maior **R² da regressão** (da linearização, na escala transformada),
-  com transformações, os dois R², R² ajustado e valor estimado. O
-  modelo inicial é o de maior R² da estimativa; clicando em outro
-  modelo da tabela, diagnósticos, gráficos, intervalo, campo de
-  arbítrio e bootstrap são recalculados. A escolha final é
-  discricionária do avaliador, registrada no laudo.
-- **Gráficos do avaliador**, desenhados em SVG no navegador, sem
-  biblioteca: resíduos studentizados × estimado, distância de Cook
-  por dado (com o limite 4/n), aderência à normal (QQ-plot e
-  **histograma dos resíduos padronizados** — resíduo dividido pelo
-  erro-padrão da regressão — com a curva normal teórica N(0,1)
-  sobreposta, μ e σ exibidos) e valor real × estimado, com os dados
-  sinalizados em destaque. Junto ao histograma, a **tabela de
-  aderência pela distribuição de frequência** (intervalos
-  [-1;+1], [-1,64;+1,64] e [-1,96;+1,96] contra as faixas da curva
-  normal 63–73%, 85–95% e 95–100%), como na Figura 2/Tabela 3 do
-  artigo do autor: amostra pequena dificulta os testes formais de
-  normalidade, então a leitura visual do avaliador é parte do método,
-  não veredito automático. Histograma e tabela recalculam ao trocar
-  de modelo.
-- **Heatmaps de correlação e de correlação parcial**, etapa central
-  da análise de multicolinearidade (Tabelas 3 e 4 do artigo do autor):
-  matrizes de Pearson entre preço e variáveis nas **escalas
-  transformadas do modelo escolhido** (transformação no rótulo),
-  desenhadas em SVG com escala divergente de -1 a +1, valor em cada
-  célula e moldura de destaque para |r| > 0,8 **entre variáveis
-  explicativas**, limiar usual de alerta. A correlação parcial é só
-  entre explicativas: relação líquida entre duas variáveis
-  controlando as demais explicativas, da inversa da matriz de
-  correlação das explicativas (controlar também o preço induziria
-  correlação espúria entre explicativas) — não é autocorrelação
-  temporal. Recalcula ao trocar de modelo e deve ser lida junto com
-  o VIF. No exemplo IBAPE-GO, maior correlação entre explicativas de
-  0,44 e maior parcial de 0,47, ambas abaixo de 0,8, como no artigo.
-- **Diagnósticos:** Shapiro-Wilk (normalidade), Durbin-Watson,
-  Breusch-Pagan (homocedasticidade), VIF (multicolinearidade), distância
-  de Cook, resíduos studentizados externos e alavancagem, calculados
-  com numpy/scipy (o statsmodels não roda completo no navegador).
-- **Micronumerosidade:** verificação de n ≥ 3(k+1), critério usual da
-  norma.
-- **Estimativa:** valor central do avaliando, intervalo de predição de
-  95% e **campo de arbítrio de ±15%**.
-- **Bootstrap:** intervalo percentil de 95% com 2.000 reamostras de
-  pares e **semente fixa** (reproduzível), para medir a incerteza vinda
-  da amostra sem depender só dos pressupostos do modelo linear.
-- **Saneamento:** dados atípicos são **sinalizados com o motivo**
-  (|studentizado| > 2,5 ou Cook > 4/n) e **nunca excluídos
-  automaticamente**. A decisão, registrada, é do avaliador.
+  PRESS, inclusive pelo tamanho usual da amostra). A tabela une os
+  top 10 do notebook: R² da estimativa, R² da regressão, nota
+  combinada (postos de significância + R² + amplitude), melhor
+  significância e menor amplitude do IC de 80%, com pior
+  significância, amplitude, nota e atendimento aos limites padrão
+  do notebook (R² da estimativa ≥ 0,60, pior significância ≤ 10%,
+  amplitude ≤ 30%) por modelo. O modelo inicial é o de maior R² da
+  estimativa; a escolha final é discricionária do avaliador.
+- **Saídas do modelo escolhido:** equação da estimativa, R² e Ra²
+  da estimativa e da regressão, R da estimativa, graus de
+  liberdade, coeficientes com erro-padrão, t, p-valor e IC de 80%,
+  significâncias e teste F, modelo linear básico sem
+  transformação, valor estimado com **intervalo de confiança de
+  80%** (mínimo, máximo e amplitude, fundamentação da NBR
+  14653-2), intervalos de predição de 80% e 95%, campo de
+  arbítrio de ±15%, elasticidades no ponto do avaliando,
+  extrapolação e texto de análise pronto para conferir e colar.
+- **Gráficos do avaliador** em SVG: resíduos studentizados, Cook,
+  QQ-plot, real × estimado, histograma de padronizados com curva
+  normal e tabela de frequências, homocedasticidade
+  (padronizado × estimado, faixas ±2), pontos influenciantes
+  (alavancagem × studentizado, tamanho por Cook), banda do IC de
+  80% por dado com o avaliando, pairplot das variáveis e heatmaps
+  de correlação e correlação parcial entre explicativas
+  (|r| > 0,8 em destaque).
+- **Diagnósticos:** tabela de resíduos por dado (relativo,
+  padronizado, studentizado, Cook, alavancagem; outlier
+  |padronizado| > 2 e influência Cook > 1, critérios do
+  notebook), bateria de normalidade (qui-quadrado, Shapiro-Wilk,
+  D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov,
+  Jarque-Bera), Durbin-Watson, Breusch-Pagan, VIF e PCA das
+  explicativas (variância, cargas e variáveis relevantes).
+- **Micronumerosidade:** verificação de n ≥ 3(k+1).
+- **Bootstrap:** 2.000 reamostras de pares, semente fixa, com
+  mediana, quartis, IC de 80% e 95%, distribuição do R² da
+  estimativa e dos coeficientes.
+- **Box-Cox contínuo:** expoentes otimizados para melhor R² da
+  estimativa e para menor amplitude do IC, quando preço,
+  variáveis e avaliando são positivos.
+- **Saneamento:** dados atípicos são **sinalizados com o motivo** e
+  **nunca excluídos automaticamente**; a retirada é pelo campo de
+  identificadores, decisão registrada do avaliador.
 
 ## Limitações declaradas
 
-- Máximo de **8 variáveis** nesta versão (a busca exaustiva testa
-  4^(k+1) combinações).
+- Máximo de **8 variáveis** nesta versão; acima de 16.807
+  combinações a busca usa amostra determinística, como o
+  notebook, e declara isso no resultado.
+- Variáveis qualitativas categóricas do notebook (dummies via
+  patsy) ainda não entram: codifique numericamente antes, com a
+  codificação justificada no laudo.
+- As zonas dl/dh do Durbin-Watson do notebook dependem de tabela
+  externa (DW.csv); a ferramenta mostra a estatística, sem a
+  zona de inconclusão.
+- Ajustes exploratórios do notebook fora da fundamentação
+  (menor erro absoluto, mínimos quadrados não lineares e
+  bootstrap não linear) não foram portados.
 - Sem testes que dependem do statsmodels (diagnósticos com
   numpy/scipy); gráficos simples em SVG, sem interatividade além do
   número do dado ao passar o cursor.
@@ -160,23 +166,22 @@ com a codificação justificada no laudo.
   linha; crédito: Rafael de Jesus Silva Monteiro, fonte 2 acima.
   Os dados vêm numerados de 1 a 15 na coluna `dado`, como na
   Tabela 1 do artigo; os maiores Cook são os dados 2, 5 e 10
-  (0,7315 / 0,4407 / 0,1148). Serve de teste de reprodução: o modelo de maior R² da
-  estimativa reproduz a equação do artigo (unitário em log;
-  localização em raiz, área do lote em inversa, esquina em
-  identidade, distância em log), valor unitário estimado de
-  R$ 2.004,63/m², campo de arbítrio de R$ 1.703,94 a R$ 2.305,33/m²
-  e frequências de normalidade de 80,00% / 93,33% / 93,33%, como
-  publicados. O bootstrap da ferramenta é o linear percentil de 95%
-  com 2.000 reamostras e semente fixa; o do artigo é o não linear
-  com 5.000 reamostras e intervalo de 80%, por isso os intervalos
-  diferem.
+  (0,7315 / 0,4407 / 0,1148). Com as 7 transformações, o modelo de
+  maior R² da estimativa é outro (unitário, localização e distância
+  em 1/√x, área em 1/x, esquina em √x; R² da estimativa 0,9225,
+  valor R$ 1.967,28/m²). O modelo do artigo (unitário em log;
+  localização em raiz, área em inversa, esquina em identidade,
+  distância em log) continua na tabela e reproduz o publicado:
+  R$ 2.004,63/m², IC de 80% de R$ 1.901,49 a R$ 2.113,36
+  (amplitude 10,57%), predição de 80% de R$ 1.705,41 a
+  R$ 2.356,35, campo de arbítrio de R$ 1.703,94 a R$ 2.305,33/m²
+  e frequências de normalidade de 80,00% / 93,33% / 93,33%.
 
-No exemplo sintético, o modelo padrão (maior R² da estimativa,
-0,9733; R² da regressão 0,9708; R² ajustado 0,9674) é preço em raiz
-quadrada com as variáveis em identidade, valor estimado de
-R$ 92.296,77. Neste exemplo os dois critérios apontam o mesmo modelo
-no topo; em amostras reais eles podem divergir, e é para isso que a
-tabela existe.
+No exemplo sintético, com as 7 transformações, o modelo padrão
+(maior R² da estimativa, 0,9774) é preço em identidade com área e
+padrão em quadrada e idade e distância em identidade, valor
+estimado de R$ 87.967,25, IC de 80% de R$ 86.262,60 a
+R$ 89.671,89 (amplitude 3,88%).
 
 ## Licença
 

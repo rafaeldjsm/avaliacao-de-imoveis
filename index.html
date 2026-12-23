@@ -69,11 +69,11 @@
   <h2>Como funciona</h2>
   <p>Você fornece uma amostra de dados de mercado e as características do imóvel avaliando. A ferramenta:</p>
   <ul>
-    <li>testa as combinações de transformação de variáveis (identidade, log, raiz quadrada, inversa e inversa quadrada, para o preço e para cada variável) de forma vetorizada, sem loop sobre modelos;</li>
+    <li>testa as <strong>7 transformações do notebook original</strong> (1/x², 1/x, 1/√x, ln(x), √x, x e x², para o preço e para cada variável) de forma vetorizada, sem loop sobre modelos; acima de 16.807 combinações, amostra determinística de combinações, como no notebook;</li>
     <li>ordena as combinações pelo <strong>R²</strong>, como se faz em avaliação, apresentando os melhores modelos em dois critérios: <strong>R² da estimativa</strong> (entre valor real e estimado, na escala original do preço) e <strong>R² da regressão</strong> (da linearização, na escala transformada). O modelo inicial é o de maior R² da estimativa, mas a escolha é discricionária do avaliador: clique em qualquer modelo da tabela para ver diagnósticos, gráficos, intervalo, campo de arbítrio e bootstrap recalculados;</li>
     <li>mostra os gráficos do avaliador: resíduos studentizados, distância de Cook, aderência à normal (QQ-plot e histograma dos resíduos padronizados com a curva normal teórica e a tabela de frequências, leitura visual importante porque a amostra pequena dificulta os testes formais de normalidade) e valor real contra estimado, com os dados sinalizados em destaque;</li>
     <li>apresenta os <strong>heatmaps de correlação e de correlação parcial</strong> entre preço e variáveis (nas escalas transformadas do modelo escolhido), etapa central da análise de multicolinearidade: correlação alta entre variáveis explicativas indica que elas carregam informação parecida e podem inflar os erros-padrão; a parcial mostra a relação líquida entre duas variáveis, controlando todas as demais (não é autocorrelação temporal). Células com |r| &gt; 0,8 entre explicativas ganham destaque, limiar usual de alerta;</li>
-    <li>apresenta coeficientes com significância e diagnósticos: normalidade dos resíduos (Shapiro-Wilk), Durbin-Watson, Breusch-Pagan, VIF, distância de Cook, resíduos studentizados e alavancagem;</li>
+    <li>apresenta a equação da estimativa, coeficientes com significância e IC de 80%, tabela de resíduos por dado, bateria de normalidade do notebook (qui-quadrado, Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov e Jarque-Bera), Durbin-Watson, Breusch-Pagan, VIF, Cook, studentizados, alavancagem, gráfico de influência, banda do IC de 80% por dado, pairplot, PCA, elasticidades no ponto do avaliando, extrapolação e Box-Cox contínuo;</li>
     <li>verifica a micronumerosidade usual da norma, n ≥ 3(k+1);</li>
     <li>estima o valor do avaliando sempre com o <strong>intervalo de confiança de 80%</strong> da estimativa (mínimo, máximo e amplitude percentual), como pede a fundamentação da NBR 14653-2, além do intervalo de predição de 95%, do campo de arbítrio de ±15% e do intervalo percentil por bootstrap (2.000 reamostras, semente fixa, reproduzível). O IC de 80% é o da média estimada no ponto do avaliando, sem o termo de uma observação nova; por isso é mais estreito que o intervalo de predição;</li>
     <li><strong>sinaliza</strong> dados para saneamento, com o motivo. Nada é excluído automaticamente: a decisão, registrada, é do avaliador.</li>
@@ -94,6 +94,17 @@
   <p>Também é aceito o formato <strong>sem coluna de identificação</strong> (primeira coluna é o preço, como em <code>preco,area,idade,padrao,distancia</code>); nesse caso os dados são numerados <strong>1..n na ordem de entrada</strong>, e o resultado declara que a numeração veio da ordem das linhas. Separador vírgula ou ponto e vírgula (com decimal em vírgula).</p>
   <p><input type="file" id="arquivo" accept=".csv,text/csv,text/plain"></p>
   <textarea id="csv" placeholder="Ou cole aqui o conteúdo do CSV..."></textarea>
+  <p><strong>Transformações permitidas</strong> (como os checkboxes do notebook):
+    <label><input type="checkbox" class="tipo-transf" value="inversa quadrada" checked> 1/x²</label>
+    <label><input type="checkbox" class="tipo-transf" value="inversa" checked> 1/x</label>
+    <label><input type="checkbox" class="tipo-transf" value="inversa raiz" checked> 1/√x</label>
+    <label><input type="checkbox" class="tipo-transf" value="log" checked> ln(x)</label>
+    <label><input type="checkbox" class="tipo-transf" value="raiz" checked> √x</label>
+    <label><input type="checkbox" class="tipo-transf" value="identidade" checked> x</label>
+    <label><input type="checkbox" class="tipo-transf" value="quadrada" checked> x²</label>
+  </p>
+  <p><label><strong>Dados retirados no saneamento</strong> (identificadores separados por vírgula; decisão registrada do avaliador, nada é retirado automaticamente):
+    <input type="text" id="excluir" placeholder="ex.: 3, 7" style="width:12rem"></label></p>
   <p>
     <button id="exemplo" class="secundario">Usar exemplo sintético</button>
     <button id="exemplo-ibape" class="secundario">Usar exemplo do artigo IBAPE-GO</button>
@@ -148,7 +159,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py?v=20261223-invquad')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261223-7transformacoes')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {
@@ -174,6 +185,12 @@ document.getElementById('exemplo-ibape').addEventListener('click', async () => {
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl = v => Number(v).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 const num = (v, casas=4) => Number(v).toLocaleString('pt-BR', {minimumFractionDigits:casas, maximumFractionDigits:casas});
+function opcoesAtuais() {
+  const tipos = [...document.querySelectorAll('.tipo-transf:checked')].map(c => c.value);
+  const excluir = document.getElementById('excluir').value.split(',')
+    .map(v => v.trim()).filter(Boolean);
+  return JSON.stringify({tipos, excluir});
+}
 document.getElementById('calcular').addEventListener('click', async () => {
   if (!pyodide) { statusEl.textContent = 'Ambiente ainda carregando...'; return; }
   if (!csvEl.value.trim()) { statusEl.textContent = 'Informe os dados primeiro.'; return; }
@@ -184,7 +201,8 @@ document.getElementById('calcular').addEventListener('click', async () => {
   try {
     pyodide.globals.set('texto_csv', csvEl.value);
     pyodide.globals.set('escolha_json', '');
-    const resultado = JSON.parse(pyodide.runPython('analisar_csv(texto_csv, escolha_json)'));
+    pyodide.globals.set('opcoes_json', opcoesAtuais());
+    const resultado = JSON.parse(pyodide.runPython('analisar_csv(texto_csv, escolha_json, opcoes_json)'));
     mostrar(resultado);
     statusEl.textContent = 'Cálculo concluído, sem sair do navegador.';
   } catch (e) {
@@ -197,7 +215,8 @@ async function escolherModelo(tipoY, tiposX) {
   try {
     pyodide.globals.set('texto_csv', csvEl.value);
     pyodide.globals.set('escolha_json', JSON.stringify({tipo_y: tipoY, tipos_x: tiposX}));
-    const resultado = JSON.parse(pyodide.runPython('analisar_csv(texto_csv, escolha_json)'));
+    pyodide.globals.set('opcoes_json', opcoesAtuais());
+    const resultado = JSON.parse(pyodide.runPython('analisar_csv(texto_csv, escolha_json, opcoes_json)'));
     mostrar(resultado, false);
     statusEl.textContent = 'Modelo escolhido pelo avaliador; diagnósticos, gráficos e intervalos recalculados.';
   } catch (e) {
@@ -208,7 +227,8 @@ function graficoSVG(titulo, pontos, rotuloX, rotuloY, opcoes = {}) {
   const L = 360, A = 260, m = {e:52, d:12, t:12, b:38};
   let xs = pontos.map(p => p.x), ys = pontos.map(p => p.y);
   if (opcoes.linha) { xs = xs.concat(opcoes.linha.map(p => p.x)); ys = ys.concat(opcoes.linha.map(p => p.y)); }
-  if (opcoes.h !== undefined) ys.push(opcoes.h);
+  const linhasH = opcoes.h === undefined ? [] : (Array.isArray(opcoes.h) ? opcoes.h : [opcoes.h]);
+  ys = ys.concat(linhasH);
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const folgaX = (x1 - x0 || 1) * 0.06, folgaY = (y1 - y0 || 1) * 0.08;
   x0 -= folgaX; x1 += folgaX; y0 -= folgaY; y1 += folgaY;
@@ -227,10 +247,10 @@ function graficoSVG(titulo, pontos, rotuloX, rotuloY, opcoes = {}) {
     const [a, b] = opcoes.linha;
     svg += `<line x1="${X(a.x)}" y1="${Y(a.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" stroke="#14532d" stroke-dasharray="5 4"/>`;
   }
-  if (opcoes.h !== undefined)
-    svg += `<line x1="${m.e}" y1="${Y(opcoes.h)}" x2="${L-m.d}" y2="${Y(opcoes.h)}" stroke="#b91c1c" stroke-dasharray="5 4"/>`;
+  for (const h of linhasH)
+    svg += `<line x1="${m.e}" y1="${Y(h)}" x2="${L-m.d}" y2="${Y(h)}" stroke="#b91c1c" stroke-dasharray="5 4"/>`;
   for (const p of pontos)
-    svg += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.destaque ? 4.5 : 3.2}" fill="${p.destaque ? '#b91c1c' : '#166534'}" fill-opacity="0.75"><title>Dado ${esc(p.dado)}</title></circle>`;
+    svg += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${p.r || (p.destaque ? 4.5 : 3.2)}" fill="${p.destaque ? '#b91c1c' : '#166534'}" fill-opacity="0.75"><title>Dado ${esc(p.dado)}</title></circle>`;
   svg += `<text x="${(L+m.e)/2}" y="${A-4}" font-size="10" text-anchor="middle" fill="#1d2733">${rotuloX}</text>`;
   svg += `<text x="12" y="${A/2}" font-size="10" text-anchor="middle" fill="#1d2733" transform="rotate(-90 12 ${A/2})">${rotuloY}</text>`;
   svg += '</svg>';
@@ -327,11 +347,80 @@ function heatmapSVG(titulo, rotulos, matriz, limite, primeiraExplicativa = 1) {
   svg += '</svg>';
   return `<div class="grafico"><h3>${titulo}</h3>${svg}</div>`;
 }
+function graficoIC80(ic) {
+  // Banda do IC de 80% por dado, ordenada pelo estimado, com o
+  // observado e o avaliando em destaque (gráfico do notebook).
+  const L = 720, A = 300, m = {e:64, d:14, t:14, b:44};
+  const ordem = ic.ordem;
+  const valores = [];
+  ordem.forEach(i => { valores.push(ic.inferior[i], ic.superior[i]);
+    if (ic.observado[i] !== null) valores.push(ic.observado[i]); });
+  let y0 = Math.min(...valores), y1 = Math.max(...valores);
+  const folga = (y1 - y0 || 1) * 0.06; y0 -= folga; y1 += folga;
+  const X = pos => m.e + pos / Math.max(ordem.length - 1, 1) * (L - m.e - m.d);
+  const Y = v => A - m.b - (v - y0) / (y1 - y0) * (A - m.t - m.b);
+  const fmt = v => Math.round(v).toLocaleString('pt-BR');
+  let svg = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="Intervalo de confiança de 80% por dado">`;
+  svg += `<line x1="${m.e}" y1="${A-m.b}" x2="${L-m.d}" y2="${A-m.b}" stroke="#999"/>`;
+  svg += `<line x1="${m.e}" y1="${m.t}" x2="${m.e}" y2="${A-m.b}" stroke="#999"/>`;
+  for (const v of [y0 + folga, (y0+y1)/2, y1 - folga])
+    svg += `<text x="${m.e-4}" y="${Y(v)+3}" font-size="9" text-anchor="end" fill="#5a6a7a">${fmt(v)}</text>`;
+  const bandaSup = ordem.map((i,pos) => `${X(pos)},${Y(ic.superior[i])}`).join(' ');
+  const bandaInf = ordem.slice().reverse().map(i => `${X(ordem.indexOf(i))},${Y(ic.inferior[i])}`).join(' ');
+  svg += `<polygon points="${bandaSup} ${bandaInf}" fill="#166534" fill-opacity="0.18"/>`;
+  svg += `<polyline points="${ordem.map((i,pos) => `${X(pos)},${Y(ic.estimado[i])}`).join(' ')}" fill="none" stroke="#b91c1c"/>`;
+  ordem.forEach((i,pos) => {
+    if (ic.observado[i] !== null)
+      svg += `<circle cx="${X(pos)}" cy="${Y(ic.observado[i])}" r="3.2" fill="none" stroke="#1d2733"><title>Dado ${esc(ic.dados[i])}: observado ${fmt(ic.observado[i])}</title></circle>`;
+    if (ic.eh_avaliando[i])
+      svg += `<circle cx="${X(pos)}" cy="${Y(ic.estimado[i])}" r="5" fill="#b91c1c"><title>Avaliando: ${fmt(ic.estimado[i])}</title></circle>`;
+    svg += `<text x="${X(pos)}" y="${A-m.b+14}" font-size="8" text-anchor="end" fill="#5a6a7a" transform="rotate(-45 ${X(pos)} ${A-m.b+14})">${esc(ic.dados[i])}</text>`;
+  });
+  svg += `<text x="${L/2}" y="${A-2}" font-size="10" text-anchor="middle" fill="#1d2733">Dados ordenados pelo valor estimado (banda: IC de 80%)</text>`;
+  svg += '</svg>';
+  return `<div class="grafico" style="grid-column:1/-1"><h3>Intervalo de confiança de 80% por dado</h3>${svg}</div>`;
+}
+function pairplotSVG(pp) {
+  // Pairplot do notebook: dispersões entre variáveis e preço,
+  // histograma na diagonal.
+  const p = pp.rotulos.length, cel = 92, margem = 86;
+  const L = margem + p * cel + 8, A = margem + p * cel + 8;
+  let svg = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-label="Pairplot das variáveis">`;
+  for (let j = 0; j < p; j++)
+    svg += `<text x="${margem + j*cel + cel/2}" y="${margem - 8}" font-size="9" text-anchor="end" fill="#1d2733" transform="rotate(-30 ${margem + j*cel + cel/2} ${margem - 8})">${esc(pp.rotulos[j])}</text>`;
+  for (let i = 0; i < p; i++) {
+    svg += `<text x="${margem - 6}" y="${margem + i*cel + cel/2}" font-size="9" text-anchor="end" fill="#1d2733">${esc(pp.rotulos[i])}</text>`;
+    for (let j = 0; j < p; j++) {
+      const x0 = margem + j*cel, y0 = margem + i*cel;
+      svg += `<rect x="${x0}" y="${y0}" width="${cel}" height="${cel}" fill="none" stroke="#ddd6c9"/>`;
+      const xs = pp.series[j], ys = pp.series[i];
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const X = v => x0 + 4 + (v - minX) / ((maxX - minX) || 1) * (cel - 8);
+      const Y = v => y0 + cel - 4 - (v - minY) / ((maxY - minY) || 1) * (cel - 8);
+      if (i === j) {
+        const classes = 8, cont = new Array(classes).fill(0);
+        for (const v of xs) cont[Math.min(classes-1, Math.floor((v-minX)/((maxX-minX)||1)*classes))]++;
+        const maxC = Math.max(...cont);
+        cont.forEach((c,ci) => {
+          const h = c / maxC * (cel - 12);
+          svg += `<rect x="${x0 + 4 + ci*(cel-8)/classes}" y="${y0 + cel - 4 - h}" width="${(cel-8)/classes - 1}" height="${h}" fill="#166534" fill-opacity="0.6"/>`;
+        });
+      } else {
+        xs.forEach((v,idx) => {
+          svg += `<circle cx="${X(v)}" cy="${Y(ys[idx])}" r="1.8" fill="#166534" fill-opacity="0.65"><title>Dado ${esc(pp.dados[idx])}</title></circle>`;
+        });
+      }
+    }
+  }
+  svg += '</svg>';
+  return `<div class="grafico" style="grid-column:1/-1"><h3>Pairplot das variáveis, relações e distribuições</h3>${svg}</div>`;
+}
 function mostrar(r, rolar = true) {
   const d = r.diagnosticos, e = r.estimativa, b = r.bootstrap, g = r.graficos;
   const transformacoes = r.nomes_x.map((nome, i) => `${nome}: ${r.modelo.tipos_x[i]}`).join('; ');
   const coeficientes = r.coeficientes.map(c =>
-    `<tr><td>${c.termo}</td><td>${num(c.coeficiente)}</td><td>${num(c.erro_padrao)}</td><td>${num(c.t,2)}</td><td>${num(c.p_valor)}</td></tr>`).join('');
+    `<tr><td>${c.termo}</td><td>${num(c.coeficiente)}</td><td>${num(c.erro_padrao)}</td><td>${num(c.t,2)}</td><td>${num(c.p_valor)}</td><td>${num(c.ic80_inferior)} a ${num(c.ic80_superior)}</td></tr>`).join('');
   const sinalizados = r.sinalizados.length
     ? '<table><tr><th>Dado</th><th>Studentizado</th><th>Cook</th><th>Alavancagem</th><th>Motivo</th></tr>' +
       r.sinalizados.map(s =>
@@ -341,14 +430,19 @@ function mostrar(r, rolar = true) {
   const mesmoModelo = m => m.tipo_y === r.modelo.tipo_y &&
     m.tipos_x.join() === r.modelo.tipos_x.join();
   const linhasTabela = r.tabela_modelos.map(m => {
-    const criterios = m.criterios.map(c => c === 'estimativa'
-      ? `estimativa #${m.posicao_estimativa}` : `regressão #${m.posicao_regressao}`).join(', ');
+    const rotulos = {estimativa:'R² estimativa', regressao:'R² regressão',
+      combinada:'nota combinada', significancia:'significância', amplitude:'amplitude IC'};
+    const criterios = m.criterios.map(c => `${rotulos[c]} #${m['posicao_' + c]}`).join(', ');
     const transf = `${r.nome_y}: ${m.tipo_y}; ` +
       r.nomes_x.map((nome, i) => `${nome}: ${m.tipos_x[i]}`).join('; ');
     return `<tr class="${mesmoModelo(m) ? 'selecionado' : ''}">
       <td style="text-align:left">${transf}<br><small>top 10: ${criterios}</small></td>
       <td>${num(m.r2_estimativa)}</td><td>${num(m.r2_regressao)}</td>
-      <td>${num(m.r2_ajustado)}</td><td>${brl(m.valor_estimado)}</td>
+      <td>${num(m.pior_significancia * 100,2)}%</td>
+      <td>${num(m.amplitude_ic80 * 100,2)}%</td>
+      <td>${m.nota_combinada}</td>
+      <td>${m.atende_criterios_notebook ? 'sim' : 'não'}</td>
+      <td>${brl(m.valor_estimado)}</td>
       <td><button class="modelo" onclick='escolherModelo(${JSON.stringify(m.tipo_y)}, ${JSON.stringify(m.tipos_x)})'>Usar</button></td></tr>`;
   }).join('');
   const destaque = new Set(g.sinalizados);
@@ -370,7 +464,15 @@ function mostrar(r, rolar = true) {
     graficoSVG('Valor real × estimado', pts(g.estimado, g.real, dados),
       'Valor estimado (R$)', 'Valor real (R$)',
       {linha: [{x: minRE, y: minRE}, {x: maxRE, y: maxRE}]}) +
-    histogramaSVG(g.residuo_padronizado, r.padronizado_media, r.padronizado_desvio);
+    histogramaSVG(g.residuo_padronizado, r.padronizado_media, r.padronizado_desvio) +
+    graficoSVG('Homocedasticidade (padronizado × estimado)', pts(g.estimado, g.residuo_padronizado, dados),
+      'Valor estimado (R$)', 'Resíduo padronizado', {h: [-2, 0, 2]}) +
+    graficoSVG('Pontos influenciantes (alavancagem × studentizado)',
+      g.alavancagem.map((h,i) => ({x:h, y:g.residuo_studentizado[i], dado:dados[i],
+        destaque:destaque.has(dados[i]), r: 3 + 14*Math.sqrt(Math.max(g.cook[i],0))})),
+      'Alavancagem', 'Resíduo studentizado', {h: [-2.5, 0, 2.5]}) +
+    graficoIC80(g.ic80) +
+    pairplotSVG(g.pairplot);
   const corr = r.correlacoes;
   const heatmaps =
     heatmapSVG('Matriz de correlação', corr.rotulos, corr.correlacao, corr.limite_alerta) +
@@ -384,21 +486,40 @@ function mostrar(r, rolar = true) {
     r.normalidade_frequencia.map(f =>
       `<tr><td>${f.intervalo}</td><td>${num(f.curva_normal_min,0)} a ${num(f.curva_normal_max,0)}%</td><td>${num(f.observado_percentual,2)}%</td><td>${f.dentro_da_faixa ? 'dentro da faixa' : 'fora da faixa'}</td></tr>`).join('') +
     '</table>';
+  const tabelaResiduos = '<div class="rolagem"><table><tr><th>Dado</th><th>Observado</th><th>Estimado</th><th>Resíduo relativo</th><th>Padronizado</th><th>Studentizado</th><th>Cook</th><th>Alavancagem</th></tr>' +
+    r.residuos.map(x => `<tr><td>${esc(x.dado)}</td><td>${brl(x.observado)}</td><td>${brl(x.estimado)}</td><td>${num(x.residuo_relativo_percentual,2)}%</td><td>${num(x.padronizado,2)}${x.outlier_padronizado ? ' *' : ''}</td><td>${num(x.studentizado,2)}</td><td>${num(x.cook,3)}${x.influente_cook1 ? ' *' : ''}</td><td>${num(x.alavancagem,3)}</td></tr>`).join('') + '</table></div>';
+  const tabelaNormalidade = '<table><tr><th>Teste</th><th>Estatística</th><th>p-valor</th><th>Leitura a 5%</th></tr>' +
+    r.testes_normalidade.map(t => `<tr><td>${t.teste}</td><td>${num(t.estatistica,3)}</td><td>${t.p_valor === null ? 'crítico 5%: ' + num(t.valor_critico_5,3) : num(t.p_valor * 100,2) + '%'}</td><td style="text-align:left">${t.leitura}</td></tr>`).join('') + '</table>';
+  const tabelaElasticidades = '<table><tr><th>Variável</th><th>Elasticidade no avaliando</th><th>Avaliando</th><th>Faixa da amostra</th><th>Extrapolação</th></tr>' +
+    r.elasticidades.map((el,i) => { const ex = r.extrapolacao[i];
+      return `<tr><td>${esc(el.variavel)}</td><td>${el.elasticidade === null ? '—' : num(el.elasticidade,3)}</td><td>${num(ex.avaliando,2)}</td><td>${num(ex.minimo_amostra,2)} a ${num(ex.maximo_amostra,2)}</td><td>${ex.fora_da_amostra ? '<strong>fora</strong>' : 'dentro'}</td></tr>`; }).join('') + '</table>';
+  const tabelaPCA = r.pca ? '<div class="rolagem"><table><tr><th>Componente</th>' +
+    r.pca.autovalores.map((_,i) => `<th>CP${i+1}</th>`).join('') + '</tr>' +
+    `<tr><td>Variância explicada</td>${r.pca.variancia_percentual.map(v => `<td>${num(v,1)}%</td>`).join('')}</tr>` +
+    `<tr><td>Acumulada</td>${r.pca.variancia_acumulada_percentual.map(v => `<td>${num(v,1)}%</td>`).join('')}</tr>` +
+    r.pca.variaveis.map((nome,i) => `<tr><td>${esc(nome)} (carga)</td>${r.pca.cargas[i].map(v => `<td>${num(v,2)}</td>`).join('')}</tr>`).join('') +
+    `</table></div><p class="legenda">Variáveis relevantes (|carga| ≥ 0,8 nas ${r.pca.componentes_ate_80} componentes até 80% da variância): ${r.pca.variaveis_relevantes.length ? r.pca.variaveis_relevantes.map(esc).join(', ') : 'nenhuma'}.</p>`
+    : '<p>PCA indisponível (variáveis constantes).</p>';
+  const boxcox = r.boxcox_continuo.disponivel
+    ? `<p>Melhor R² da estimativa: expoentes ${Object.entries(r.boxcox_continuo.melhor_r2.expoentes).map(([k,v]) => `${esc(k)}: ${num(v,3)}`).join('; ')} — R² ${num(r.boxcox_continuo.melhor_r2.r2_estimativa)}, amplitude IC ${num(r.boxcox_continuo.melhor_r2.amplitude_ic80*100,2)}%.<br>Menor amplitude: expoentes ${Object.entries(r.boxcox_continuo.menor_amplitude.expoentes).map(([k,v]) => `${esc(k)}: ${num(v,3)}`).join('; ')} — R² ${num(r.boxcox_continuo.menor_amplitude.r2_estimativa)}, amplitude IC ${num(r.boxcox_continuo.menor_amplitude.amplitude_ic80*100,2)}%.</p>`
+    : `<p>Box-Cox contínuo indisponível: ${esc(r.boxcox_continuo.motivo)}.</p>`;
   document.getElementById('saida').innerHTML = `
-    <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; numeração dos dados ${r.numeracao.origem === 'coluna' ? `preservada da coluna <code>${esc(r.numeracao.nome_coluna)}</code> do CSV` : 'atribuída 1..n na ordem de entrada (CSV sem coluna de identificação)'} — é esse identificador que aparece nos sinalizados e nos gráficos, para o saneamento ser verificável registro a registro; ${r.combinacoes_avaliadas} combinações de transformações avaliadas. Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
+    <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; numeração dos dados ${r.numeracao.origem === 'coluna' ? `preservada da coluna <code>${esc(r.numeracao.nome_coluna)}</code> do CSV` : 'atribuída 1..n na ordem de entrada (CSV sem coluna de identificação)'} — é esse identificador que aparece nos sinalizados e nos gráficos, para o saneamento ser verificável registro a registro; ${r.combinacoes_avaliadas} combinações válidas avaliadas (${r.busca_exaustiva ? 'busca exaustiva' : 'amostra determinística de combinações, teto do notebook'}; transformações permitidas: ${r.tipos_permitidos.join(', ')}${r.excluidos.length ? '; retirados no saneamento: ' + r.excluidos.map(esc).join(', ') : ''}). Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
     <h3>Modelos com maior R²: escolha do avaliador</h3>
-    <p>União dos 10 maiores <strong>R² da estimativa</strong> (real × estimado, escala original) com os 10 maiores <strong>R² da regressão</strong> (linearização), ordenada pelo R² da estimativa. Em avaliação não se usa PRESS como critério, inclusive pelo tamanho da amostra. Clique em <strong>Usar</strong> para recalcular diagnósticos, gráficos, intervalo, arbítrio e bootstrap no modelo escolhido.</p>
+    <p>União dos top 10 do notebook: <strong>R² da estimativa</strong>, <strong>R² da regressão</strong>, <strong>nota combinada</strong> (postos de significância + R² + amplitude), <strong>melhor significância</strong> e <strong>menor amplitude do IC de 80%</strong>, ordenada pelo R² da estimativa. ${r.modelos_que_atendem_criterios} modelos atendem aos limites padrão do notebook (R² da estimativa ≥ 0,60, pior significância ≤ 10%, amplitude ≤ 30%). Em avaliação não se usa PRESS como critério, inclusive pelo tamanho da amostra. Clique em <strong>Usar</strong> para recalcular diagnósticos, gráficos, intervalo, arbítrio e bootstrap no modelo escolhido.</p>
     <div class="rolagem"><table>
-      <tr><th>Transformações</th><th>R² estimativa</th><th>R² regressão</th><th>R² ajustado</th><th>Valor estimado</th><th></th></tr>
+      <tr><th>Transformações</th><th>R² estimativa</th><th>R² regressão</th><th>Pior significância</th><th>Amplitude IC 80%</th><th>Nota combinada</th><th>Atende critérios</th><th>Valor estimado</th><th></th></tr>
       ${linhasTabela}</table></div>
-    <p><strong>Modelo em uso</strong> (${r.criterio_padrao ? 'padrão inicial: maior R² da estimativa' : 'escolhido pelo avaliador'}): ${r.nome_y} em <strong>${r.modelo.tipo_y}</strong>; ${transformacoes}. R² da estimativa: <strong>${num(r.modelo.r2_estimativa)}</strong>; R² da regressão: <strong>${num(r.modelo.r2_regressao)}</strong>; R² ajustado: ${num(r.modelo.r2_ajustado)}.</p>
+    <p><strong>Modelo em uso</strong> (${r.criterio_padrao ? 'padrão inicial: maior R² da estimativa' : 'escolhido pelo avaliador'}): ${r.nome_y} em <strong>${r.modelo.tipo_y}</strong>; ${transformacoes}. R² da estimativa: <strong>${num(r.modelo.r2_estimativa)}</strong>; R² da regressão: <strong>${num(r.modelo.r2_regressao)}</strong>; R² ajustado: ${num(r.modelo.r2_ajustado)}; R da estimativa: ${num(r.r_estimativa)}; ${r.graus_liberdade_erro} graus de liberdade do erro.</p>
+    <p><strong>Equação da estimativa:</strong> <code>${esc(r.equacao)}</code></p>
+    ${r.modelo_linear_basico ? `<p class="legenda">Modelo linear básico sem transformação (análise inicial do notebook): R² ${num(r.modelo_linear_basico.r2_regressao)}, pior significância ${num(r.modelo_linear_basico.pior_significancia*100,2)}%, valor ${brl(r.modelo_linear_basico.valor_estimado)}, IC de 80% de ${brl(r.modelo_linear_basico.ic80_inferior)} a ${brl(r.modelo_linear_basico.ic80_superior)} (amplitude ${num(r.modelo_linear_basico.ic80_amplitude_percentual,2)}%).</p>` : ''}
     <p class="valor">${brl(e.valor_estimado)}</p>
     <div class="grade">
       <div class="mini"><h3>Intervalo de confiança (80%)</h3>Estimado ${brl(e.valor_estimado)}<br>Mínimo ${brl(e.ic80_inferior)}<br>Máximo ${brl(e.ic80_superior)}<br>Amplitude ${num(e.ic80_amplitude_percentual,2)}%</div>
       <div class="mini"><h3>Intervalo de predição (80%)</h3>Mínimo ${brl(e.intervalo_predicao80_inferior)}<br>Máximo ${brl(e.intervalo_predicao80_superior)}<br>Amplitude ${num(e.intervalo_predicao80_amplitude_percentual,2)}%</div>
       <div class="mini"><h3>Intervalo de predição (95%)</h3>${brl(e.intervalo_predicao_inferior)} a ${brl(e.intervalo_predicao_superior)}</div>
       <div class="mini"><h3>Campo de arbítrio (±15%)</h3>${brl(e.campo_arbitrio_inferior)} a ${brl(e.campo_arbitrio_superior)}</div>
-      <div class="mini"><h3>Bootstrap percentil (95%)</h3>${brl(b.ic_percentil_inferior)} a ${brl(b.ic_percentil_superior)}<br><small>${b.replicacoes_validas} reamostras válidas, semente fixa</small></div>
+      <div class="mini"><h3>Bootstrap (mediana e IC 80%)</h3>Mediana ${brl(b.mediana_bootstrap)}<br>Média ${brl(b.media_bootstrap)}<br>Quartis ${brl(b.quartil1_bootstrap)} a ${brl(b.quartil3_bootstrap)}<br>IC 80%: ${brl(b.ic80_inferior)} a ${brl(b.ic80_superior)} (amplitude ${num(b.ic80_amplitude_percentual,2)}%)<br>IC 95%: ${brl(b.ic_percentil_inferior)} a ${brl(b.ic_percentil_superior)}<br>R² da estimativa mediano ${num(b.r2_estimativa_mediana)}<br><small>${b.replicacoes_validas} reamostras válidas, semente fixa</small></div>
     </div>
     <h3>Análise para o laudo (texto)</h3>
     <p class="legenda">Redação clássica da análise de determinação e correlação, testes de hipótese, intervalo de predição de 80% e campo de arbítrio, recalculada para o modelo em uso. Confira os números antes de colar no laudo: o texto não substitui a fundamentação do avaliador.</p>
@@ -415,7 +536,7 @@ function mostrar(r, rolar = true) {
     <p>Amostra pequena dificulta os testes formais de normalidade; por isso o histograma dos resíduos padronizados, com a curva normal teórica, e esta tabela são leitura visual do avaliador, não veredito automático.</p>
     ${freqNormal}
     <h3>Coeficientes</h3>
-    <table><tr><th>Termo</th><th>Coeficiente</th><th>Erro-padrão</th><th>t</th><th>p-valor</th></tr>${coeficientes}</table>
+    <table><tr><th>Termo</th><th>Coeficiente</th><th>Erro-padrão</th><th>t</th><th>p-valor</th><th>IC 80%</th></tr>${coeficientes}</table>
     <h3>Diagnósticos</h3>
     <table>
       <tr><td>Shapiro-Wilk (normalidade), p</td><td>${num(d.shapiro_p)}</td></tr>
@@ -427,6 +548,19 @@ function mostrar(r, rolar = true) {
       <tr><td>Alavancagem máxima</td><td>${num(d.alavancagem_maxima,3)}</td></tr>
       <tr><td>F do modelo, p</td><td>${num(d.f_p_valor,6)}</td></tr>
     </table>
+    <h3>Resíduos por dado</h3>
+    <p class="legenda">Critérios do notebook: |padronizado| &gt; 2 é outlier (${r.outliers_padronizado.quantidade} dado(s), ${num(r.outliers_padronizado.percentual,2)}% da amostra${r.outliers_padronizado.acima_de_5_porcento ? ', <strong>acima de 5%</strong>' : ''}); Cook &gt; 1 é influência atípica. Três maiores Cook: ${r.maiores_cook.map(x => `dado ${esc(x.dado)} (${num(x.cook,4)})`).join(', ')}.</p>
+    ${tabelaResiduos}
+    <h3>Testes de normalidade dos resíduos</h3>
+    ${tabelaNormalidade}
+    <p class="legenda">Aderência pela frequência (tabela acima): ${r.normalidade_aderente_frequencia ? 'dentro das faixas da curva normal nas três faixas' : 'fora de alguma faixa'}.</p>
+    <h3>Elasticidades e extrapolação</h3>
+    <p>Elasticidade no ponto do avaliando (coerência do modelo, Grau III) e posição do avaliando na faixa da amostra.</p>
+    ${tabelaElasticidades}
+    <h3>Componentes principais (PCA)</h3>
+    ${tabelaPCA}
+    <h3>Box-Cox contínuo</h3>
+    ${boxcox}
     <h3>Dados sinalizados para saneamento</h3>
     ${sinalizados}`;
   document.getElementById('resultados').hidden = false;
