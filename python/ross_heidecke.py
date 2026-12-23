@@ -1,7 +1,7 @@
 """Depreciação Ross-Heidecke e método evolutivo (versão melhorada, 2026-12-22).
 
 Origem: leitura de ``Avaliacao de Imoveis/Depreciacao_ross_heidecke.ipynb``
-e de ``idade_ref.csv`` do repositório Engenharia de Rafael. O notebook
+e de ``idade_ref.csv`` do repositório Engenharia. O notebook
 original não foi executado; as fórmulas e tabelas foram transcritas da
 leitura das células. Este tema ficou fora do RegLin consolidado
 (``../../reglin/`` e ``../../reglin-web/``) de propósito, por ser método

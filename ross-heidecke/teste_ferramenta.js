@@ -1,4 +1,4 @@
-/* Teste do núcleo contra o exemplo do notebook de Rafael.
+/* Teste do núcleo contra o exemplo do notebook original.
  * Executar: node teste_ferramenta.js
  * Galpão padrão econômico, idade aparente 30 de 60 anos, reparos
  * simples (e), área 2.575 m², CUB R$ 1.101,36, BDI 18,35%:

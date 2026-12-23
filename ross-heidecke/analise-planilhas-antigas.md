@@ -1,6 +1,6 @@
 # Planilhas antigas de avaliação abertas em 22/12/2026
 
-Autorização de Rafael. Relatório só de método: sem endereços, informantes,
+Registro autorizado. Relatório só de método: sem endereços, informantes,
 clientes ou valores identificáveis. As 4 planilhas com avaliação no nome
 (2019-2022) não são do método evolutivo de benfeitoria e nenhuma usa
 Ross-Heidecke. Busca por conteúdo no Drive confirma: Ross-Heidecke só

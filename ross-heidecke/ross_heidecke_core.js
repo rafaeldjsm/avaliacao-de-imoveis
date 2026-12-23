@@ -13,7 +13,7 @@
  * Atenção à classe B: kh = 0,0032 (0,32%). Tabelas que circulam na
  * internet trazem a coluna B calculada com 0,032%, dez vezes menor.
  * Aqui o valor é o da escala de Heidecke, conferido contra o notebook
- * e o módulo Python de Rafael (avaliacao-de-imoveis/python).
+ * e o módulo Python (avaliacao-de-imoveis/python).
  */
 "use strict";
 
@@ -30,7 +30,7 @@ const ESTADOS_HEIDECKE = [
 ];
 
 /* Grupo, padrão, idade referencial (anos), valor residual (fração).
- * Mesma tabela do notebook de Rafael e de idade_ref.csv. */
+ * Mesma tabela do notebook original e de idade_ref.csv. */
 const IDADE_REFERENCIAL = [
   ["BARRACO", "Padrão Rústico", 5, 0.0],
   ["BARRACO", "Padrão Simples", 10, 0.0],
@@ -123,7 +123,7 @@ function tabelaRossHeidecke() {
 }
 
 /*
- * BDI ponderado, como na planilha involutiva de Rafael: composição
+ * BDI ponderado, como na planilha involutiva original: composição
  * separada para mão de obra e materiais/equipamentos, ponderada pela
  * participação de cada um no custo direto. Frações, pesos somando 1.
  */
