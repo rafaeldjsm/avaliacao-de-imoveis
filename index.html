@@ -145,7 +145,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261223-ic80')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {
@@ -169,7 +169,7 @@ document.getElementById('exemplo-ibape').addEventListener('click', async () => {
   } catch (e) { statusEl.textContent = 'Não foi possível carregar o exemplo IBAPE: ' + e; }
 });
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const brl = v => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+const brl = v => Number(v).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 const num = (v, casas=4) => Number(v).toLocaleString('pt-BR', {minimumFractionDigits:casas, maximumFractionDigits:casas});
 document.getElementById('calcular').addEventListener('click', async () => {
   if (!pyodide) { statusEl.textContent = 'Ambiente ainda carregando...'; return; }
