@@ -103,6 +103,19 @@
     <label><input type="checkbox" class="tipo-transf" value="identidade" checked> x</label>
     <label><input type="checkbox" class="tipo-transf" value="quadrada" checked> x²</label>
   </p>
+  <p><strong>Enquadramento NBR 14653-2 (Tabelas 1, 2 e 5):</strong> os itens 1 e 3 são declarados por você; os demais a ferramenta calcula.
+    <label>Item 1, caracterização do avaliando:
+      <select id="enq-item1">
+        <option value="3">III, completa em todas as variáveis analisadas</option>
+        <option value="2" selected>II, completa nas variáveis do modelo</option>
+        <option value="1">I, situação paradigma</option>
+      </select></label>
+    <label>Item 3, identificação dos dados:
+      <select id="enq-item3">
+        <option value="3">III, todos os dados e variáveis, com foto e vistoria do autor</option>
+        <option value="2" selected>II, todos os dados e variáveis analisados</option>
+        <option value="1">I, dados e variáveis efetivamente utilizados</option>
+      </select></label></p>
   <p><label><strong>Dados retirados no saneamento</strong> (identificadores separados por vírgula; decisão registrada do avaliador, nada é retirado automaticamente):
     <input type="text" id="excluir" placeholder="ex.: 3, 7" style="width:12rem"></label></p>
   <p>
@@ -189,7 +202,9 @@ function opcoesAtuais() {
   const tipos = [...document.querySelectorAll('.tipo-transf:checked')].map(c => c.value);
   const excluir = document.getElementById('excluir').value.split(',')
     .map(v => v.trim()).filter(Boolean);
-  return JSON.stringify({tipos, excluir});
+  return JSON.stringify({tipos, excluir, enquadramento: {
+    item1: Number(document.getElementById('enq-item1').value),
+    item3: Number(document.getElementById('enq-item3').value)}});
 }
 document.getElementById('calcular').addEventListener('click', async () => {
   if (!pyodide) { statusEl.textContent = 'Ambiente ainda carregando...'; return; }
@@ -416,7 +431,36 @@ function pairplotSVG(pp) {
   svg += '</svg>';
   return `<div class="grafico" style="grid-column:1/-1"><h3>Pairplot das variáveis, relações e distribuições</h3>${svg}</div>`;
 }
+let ultimoResultado = null;
+function baixarRelatorio(formato) {
+  if (!ultimoResultado) return;
+  const texto = ultimoResultado.relatorio_texto;
+  if (formato === 'pdf') {
+    const janela = window.open('', '_blank');
+    janela.document.write('<html lang="pt-BR"><head><meta charset="utf-8">' +
+      '<title>Relatório de regressão linear</title><style>' +
+      'body{font:12pt/1.5 Georgia,serif;margin:2cm;color:#111}' +
+      'pre{white-space:pre-wrap;font:inherit}</style></head><body><pre>' +
+      esc(texto) + '</pre></body></html>');
+    janela.document.close(); janela.focus(); janela.print();
+    return;
+  }
+  const conteudo = formato === 'doc'
+    ? '<html xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+      'xmlns:w="urn:schemas-microsoft-com:office:word"><head>' +
+      '<meta charset="utf-8"><style>body{font:12pt/1.5 Georgia,serif}' +
+      'pre{white-space:pre-wrap;font:inherit}</style></head><body><pre>' +
+      esc(texto) + '</pre></body></html>'
+    : texto;
+  const tipo = formato === 'doc' ? 'application/msword' : 'text/plain';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + conteudo],
+    {type: tipo + ';charset=utf-8'}));
+  a.download = 'relatorio_regressao.' + formato;
+  a.click(); URL.revokeObjectURL(a.href);
+}
 function mostrar(r, rolar = true) {
+  ultimoResultado = r;
   const d = r.diagnosticos, e = r.estimativa, b = r.bootstrap, g = r.graficos;
   const transformacoes = r.nomes_x.map((nome, i) => `${nome}: ${r.modelo.tipos_x[i]}`).join('; ');
   const coeficientes = r.coeficientes.map(c =>
@@ -525,6 +569,16 @@ function mostrar(r, rolar = true) {
     <p class="legenda">Redação clássica da análise de determinação e correlação, testes de hipótese, intervalo de predição de 80% e campo de arbítrio, recalculada para o modelo em uso. Confira os números antes de colar no laudo: o texto não substitui a fundamentação do avaliador.</p>
     <pre class="analise" id="analise-textual">${esc(r.analise_textual)}</pre>
     <button class="secundario" onclick="navigator.clipboard.writeText(document.getElementById('analise-textual').innerText).then(()=>{this.textContent='Texto copiado';})">Copiar análise</button>
+    <h3>Enquadramento — NBR 14653-2 (Tabelas 1, 2 e 5)</h3>
+    <p>Grau de fundamentação: <strong>${r.enquadramento.grau_fundamentacao}</strong> (${r.enquadramento.pontos} pontos). Grau de precisão: <strong>${r.enquadramento.grau_precisao}</strong> (amplitude do IC de 80% de ${num(r.enquadramento.amplitude_ic80_percentual,2)}%). Itens 1 e 3 declarados por você acima; os demais calculados, inclusive a extrapolação com a variação da estimativa na fronteira amostral.</p>
+    <table><tr><th>Item</th><th>Descrição</th><th>Grau</th><th>Pontos</th><th>Detalhe</th></tr>
+    ${r.enquadramento.itens.map(i => `<tr><td>${i.item}</td><td style="text-align:left">${esc(i.descricao)}</td><td>${['abaixo de I','I','II','III'][i.grau]}</td><td>${i.pontos}</td><td style="text-align:left">${esc(i.detalhe)}</td></tr>`).join('')}
+    </table>
+    <h3>Relatório da regressão</h3>
+    <p class="legenda">Modelo, equação, estimativa e intervalos, análise textual, enquadramento, coeficientes, diagnósticos e dados sinalizados, num documento só, recalculado para o modelo em uso. O PDF abre a janela de impressão do navegador (salvar como PDF); o Word é um .doc editável.</p>
+    <button class="secundario" onclick="baixarRelatorio('txt')">Baixar relatório (.txt)</button>
+    <button class="secundario" onclick="baixarRelatorio('doc')">Baixar relatório (Word)</button>
+    <button class="secundario" onclick="baixarRelatorio('pdf')">Relatório em PDF (imprimir)</button>
     <h3>Gráficos do avaliador</h3>
     <p class="legenda">Pontos vermelhos: dados sinalizados para saneamento. Passe o cursor sobre um ponto para ver o número do dado. Linha tracejada verde: referência (diagonal); vermelha: zero nos resíduos e limite 4/n em Cook.</p>
     <div class="graficos">${graficos}</div>

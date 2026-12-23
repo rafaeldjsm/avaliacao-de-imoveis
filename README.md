@@ -10,6 +10,21 @@ direto com inferência estatística, nos princípios da **NBR 14653**
 (ative o GitHub Pages do repositório se o link ainda não responder:
 *Settings → Pages → Branch: main / (root) → Save*.)
 
+## Enquadramento e relatório
+
+Enquadramento pela NBR 14653-2:2011 (Tabelas 1, 2 e 5, regressão
+linear): itens 1 (caracterização do avaliando) e 3 (identificação
+dos dados) declarados pelo avaliador; itens 2 (quantidade de dados),
+4 (extrapolação, com a variação da estimativa na fronteira
+amostral), 5 (significância dos regressores) e 6 (significância do
+modelo) calculados. Grau de fundamentação pela pontuação e itens
+obrigatórios; grau de precisão pela amplitude do IC de 80%.
+
+Relatório da regressão em texto, Word (.doc) e PDF (impressão do
+navegador): modelo, equação, estimativa e intervalos, análise
+textual, enquadramento, coeficientes, diagnósticos e dados
+sinalizados, recalculado para o modelo escolhido.
+
 ## História
 
 O RegLin nasceu quando seu autor, Rafael de Jesus Silva Monteiro,

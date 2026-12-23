@@ -1069,6 +1069,220 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x,
     ])
 
 
+def enquadramento_nbr(n, k, ajuste, estimativa, x, avaliando,
+                      tipo_y, tipos_x, nomes_x, declarados=None):
+    """Enquadramento NBR 14653-2:2011, Tabelas 1, 2 e 5 (regressão).
+
+    Itens 1 (caracterização do avaliando) e 3 (identificação dos
+    dados) não são calculáveis: vêm declarados pelo avaliador em
+    `declarados` ({item1, item3} em 1..3; padrão II). Os demais são
+    calculados: 2 quantidade de dados, 4 extrapolação (com a
+    variação da estimativa na fronteira amostral), 5 significância
+    dos regressores e 6 significância do modelo (F). Pontos por
+    item: III=3, II=2, I=1, abaixo de I=0. Fundamentação (Tabela 2):
+    III exige 16 pontos, itens 2, 4, 5 e 6 no III e demais ao menos
+    no II; II exige 10 pontos, itens 2, 4, 5 e 6 ao menos no II e
+    demais ao menos no I; I exige 6 pontos e todos ao menos no I.
+    Precisão (Tabela 5): amplitude do IC de 80% até 30/40/50%.
+    """
+    declarados = declarados or {}
+    def declarado(chave):
+        try:
+            return min(3, max(1, int(declarados.get(chave, 2))))
+        except (TypeError, ValueError):
+            return 2
+    itens = []
+    def item(numero, descricao, grau, detalhe):
+        itens.append({"item": numero, "descricao": descricao,
+                      "grau": grau, "pontos": grau,
+                      "detalhe": detalhe})
+    item(1, "Caracterização do imóvel avaliando", declarado("item1"),
+         "declarado pelo avaliador")
+    limites_n = {3: 6 * (k + 1), 2: 4 * (k + 1), 1: 3 * (k + 1)}
+    grau2 = next((g for g in (3, 2, 1) if n >= limites_n[g]), 0)
+    item(2, "Quantidade mínima de dados efetivamente utilizados",
+         grau2, f"n = {n}, k = {k}; III exige {limites_n[3]}, "
+         f"II exige {limites_n[2]}, I exige {limites_n[1]}")
+    item(3, "Identificação dos dados de mercado", declarado("item3"),
+         "declarado pelo avaliador")
+    fora = [j for j in range(k)
+            if avaliando[j] < x[:, j].min() or avaliando[j] > x[:, j].max()]
+    if not fora:
+        item(4, "Extrapolação", 3,
+             "avaliando dentro dos limites amostrais em todas as variáveis")
+    else:
+        valor = estimativa["valor_estimado"]
+        variacoes, dentro_medidas = {}, True
+        for j in fora:
+            fronteira = np.array(avaliando, dtype=float)
+            fronteira[j] = min(max(avaliando[j], x[:, j].min()),
+                               x[:, j].max())
+            v_f = estimar(ajuste, fronteira, tipo_y,
+                          tipos_x)["valor_estimado"]
+            variacoes[nomes_x[j]] = (100.0 * abs(valor - v_f) / abs(v_f)
+                                     if v_f else float("inf"))
+            if x[:, j].min() > 0 and not (
+                    x[:, j].min() / 2 <= avaliando[j]
+                    <= 2 * x[:, j].max()):
+                dentro_medidas = False
+        todas = np.array(avaliando, dtype=float)
+        for j in fora:
+            todas[j] = min(max(avaliando[j], x[:, j].min()),
+                           x[:, j].max())
+        v_t = estimar(ajuste, todas, tipo_y, tipos_x)["valor_estimado"]
+        var_simultanea = (100.0 * abs(valor - v_t) / abs(v_t)
+                          if v_t else float("inf"))
+        detalhe = ("extrapola " + ", ".join(
+            f"{nome} ({var:.2f}% na fronteira)".replace(".", ",")
+            for nome, var in variacoes.items())
+            + f"; simultânea {var_simultanea:.2f}%".replace(".", ","))
+        if len(fora) == 1 and dentro_medidas and \
+                max(variacoes.values()) <= 15:
+            grau4 = 2
+        elif dentro_medidas and max(variacoes.values()) <= 20 and \
+                var_simultanea <= 20:
+            grau4 = 1
+        else:
+            grau4 = 0
+        item(4, "Extrapolação", grau4, detalhe)
+    pior_p = float(np.max(ajuste["p"][1:])) if k else 1.0
+    grau5 = 3 if pior_p <= 0.10 else 2 if pior_p <= 0.20 else \
+        1 if pior_p <= 0.30 else 0
+    item(5, "Significância dos regressores (teste t bicaudal)", grau5,
+         f"pior significância {100 * pior_p:.2f}%".replace(".", ",")
+         + "; III até 10%, II até 20%, I até 30%")
+    f_p = float(ajuste["f_p"])
+    grau6 = 3 if f_p <= 0.01 else 2 if f_p <= 0.02 else \
+        1 if f_p <= 0.05 else 0
+    item(6, "Significância do modelo (teste F)", grau6,
+         f"significância de F {100 * f_p:.4f}%".replace(".", ",")
+         + "; III até 1%, II até 2%, I até 5%")
+    pontos = sum(i["pontos"] for i in itens)
+    graus = {i["item"]: i["grau"] for i in itens}
+    obrigatorios = [graus[i] for i in (2, 4, 5, 6)]
+    demais = [graus[i] for i in (1, 3)]
+    if pontos >= 16 and min(obrigatorios) == 3 and min(demais) >= 2:
+        fundamentacao = "III"
+    elif pontos >= 10 and min(obrigatorios) >= 2 and min(demais) >= 1:
+        fundamentacao = "II"
+    elif pontos >= 6 and min(graus.values()) >= 1:
+        fundamentacao = "I"
+    else:
+        fundamentacao = "sem enquadramento"
+    amplitude = estimativa["ic80_amplitude_percentual"]
+    precisao = ("III" if amplitude <= 30 else "II" if amplitude <= 40
+                else "I" if amplitude <= 50 else "sem enquadramento")
+    return {"itens": itens, "pontos": pontos,
+            "grau_fundamentacao": fundamentacao,
+            "grau_precisao": precisao,
+            "amplitude_ic80_percentual": amplitude}
+
+
+def relatorio_texto(r):
+    """Relatório da regressão em texto, pronto para o laudo.
+
+    Reúne modelo, equação, estimativa e intervalos, análise textual,
+    enquadramento NBR 14653-2, coeficientes, diagnósticos e dados
+    sinalizados. É o mesmo conteúdo dos downloads em Word e PDF.
+    """
+    e, m, enq = r["estimativa"], r["modelo"], r["enquadramento"]
+    linhas = [
+        "RELATÓRIO DE REGRESSÃO LINEAR — MÉTODO COMPARATIVO DIRETO",
+        "DE DADOS DE MERCADO COM INFERÊNCIA ESTATÍSTICA",
+        "",
+        f"Dados efetivamente utilizados: {r['n']} "
+        f"(variáveis: {', '.join(r['nomes_x'])}; "
+        f"variável dependente: {r['nome_y']}).",
+    ]
+    if r["excluidos"]:
+        linhas.append("Dados retirados no saneamento, por decisão "
+                      "registrada do avaliador: "
+                      + ", ".join(r["excluidos"]) + ".")
+    linhas += [
+        "",
+        "MODELO ADOTADO",
+        f"Transformações: {r['nome_y']} em {m['tipo_y']}; " + "; ".join(
+            f"{nome} em {tipo}" for nome, tipo in
+            zip(r["nomes_x"], m["tipos_x"])) + ".",
+        f"Equação: {r['equacao']}",
+        "",
+        "ESTIMATIVA DO AVALIANDO",
+        f"Valor estimado: {_fmt_reais(e['valor_estimado'])}",
+        f"Intervalo de confiança de 80%: {_fmt_reais(e['ic80_inferior'])} a "
+        f"{_fmt_reais(e['ic80_superior'])} "
+        f"(amplitude {_fmt_percentual(e['ic80_amplitude_percentual'])})",
+        f"Intervalo de predição de 80%: "
+        f"{_fmt_reais(e['intervalo_predicao80_inferior'])} a "
+        f"{_fmt_reais(e['intervalo_predicao80_superior'])} "
+        f"(amplitude {_fmt_percentual(e['intervalo_predicao80_amplitude_percentual'])})",
+        f"Campo de arbítrio (±15%): {_fmt_reais(e['campo_arbitrio_inferior'])} "
+        f"a {_fmt_reais(e['campo_arbitrio_superior'])}",
+        f"Bootstrap (mediana e IC de 80%): "
+        f"{_fmt_reais(r['bootstrap']['mediana_bootstrap'])}; "
+        f"{_fmt_reais(r['bootstrap']['ic80_inferior'])} a "
+        f"{_fmt_reais(r['bootstrap']['ic80_superior'])} "
+        f"({r['bootstrap']['replicacoes_validas']} reamostras, "
+        "semente fixa)",
+        "",
+        r["analise_textual"],
+        "",
+        "ENQUADRAMENTO — NBR 14653-2:2011 (TABELAS 1, 2 E 5)",
+    ]
+    romanos = {3: "III", 2: "II", 1: "I", 0: "abaixo de I"}
+    for i in enq["itens"]:
+        linhas.append(
+            f"Item {i['item']} — {i['descricao']}: grau "
+            f"{romanos[i['grau']]} ({i['pontos']} ponto(s)); "
+            f"{i['detalhe']}.")
+    linhas += [
+        f"Pontuação total: {enq['pontos']} pontos.",
+        f"Grau de fundamentação: {enq['grau_fundamentacao']}.",
+        f"Grau de precisão: {enq['grau_precisao']} "
+        f"(amplitude do IC de 80% de "
+        f"{_fmt_percentual(enq['amplitude_ic80_percentual'])}).",
+        "Os itens 1 e 3 são declarados pelo avaliador; os demais são "
+        "calculados pela ferramenta.",
+        "",
+        "COEFICIENTES",
+    ]
+    for c in r["coeficientes"]:
+        linhas.append(
+            f"{c['termo']}: coeficiente {_fmt(c['coeficiente'], 6)}; "
+            f"erro padrão {_fmt(c['erro_padrao'], 6)}; "
+            f"t {_fmt(c['t'], 3)}; significância "
+            f"{_fmt_percentual(100 * c['p_valor'])}.")
+    d = r["diagnosticos"]
+    linhas += [
+        "",
+        "DIAGNÓSTICOS",
+        f"R² da regressão ajustado: {_fmt(d['r2_ajustado'], 4)}; "
+        f"F: {_fmt(d['f'], 3)}; Shapiro-Wilk (p): "
+        f"{_fmt_percentual(100 * d['shapiro_p'])}; Durbin-Watson: "
+        f"{_fmt(d['durbin_watson'], 3)}; Breusch-Pagan (p): "
+        f"{_fmt_percentual(100 * d['breusch_pagan_p'])}; VIF máximo: "
+        f"{_fmt(d['vif_maximo'], 3)}; Cook máximo: "
+        f"{_fmt(d['cook_maximo'], 4)}.",
+        "Normalidade por frequência: " + "; ".join(
+            f"{f['intervalo']} com "
+            f"{_fmt_percentual(f['observado_percentual'])} dos resíduos"
+            for f in r["normalidade_frequencia"]) + ".",
+    ]
+    if r["sinalizados"]:
+        linhas += ["", "DADOS SINALIZADOS PARA SANEAMENTO "
+                   "(decisão do avaliador, nada retirado "
+                   "automaticamente)"]
+        for s_ in r["sinalizados"]:
+            linhas.append(f"Dado {s_['dado']}: {s_['motivo']}.")
+    linhas += [
+        "",
+        "Ferramenta RegLin (código aberto, licença MIT). Os cálculos "
+        "rodam no navegador do avaliador e não substituem o seu "
+        "juízo nem a sua responsabilidade técnica.",
+    ]
+    return "\n".join(linhas)
+
+
+
 def analisar_csv(texto: str, escolha: str = "",
                  opcoes: str = "") -> str:
     """CSV -> JSON. Sem escolha, padrão: maior R² da estimativa.
@@ -1320,6 +1534,10 @@ def analisar_csv(texto: str, escolha: str = "",
         "estimativa": estimativa,
         "analise_textual": analise_textual(
             melhor, ajuste, estimativa, nomes_x, r_estimativa, n),
+        "enquadramento": enquadramento_nbr(
+            n, k, ajuste, estimativa, x, avaliando,
+            melhor["tipo_y"], melhor["tipos_x"], nomes_x,
+            op.get("enquadramento")),
         "residuos": residuos,
         "outliers_padronizado": {
             "quantidade": int(n_outliers),
@@ -1353,6 +1571,8 @@ def analisar_csv(texto: str, escolha: str = "",
         "correlacoes": correlacoes(
             y, x, nome_y, nomes_x, melhor["tipo_y"], melhor["tipos_x"]),
     }
+    resultado["relatorio_texto"] = relatorio_texto(resultado)
+
     def limpar(obj):
         # JSON estrito para o navegador: NaN/Infinity viram null.
         if isinstance(obj, float):
