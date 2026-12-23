@@ -577,6 +577,14 @@ def estimar(ajuste, avaliando, tipo_y, tipos_x):
         "ic80_amplitude_percentual": (
             100.0 * (ic_superior - ic_inferior) / valor
             if valor else math.nan),
+        # Amplitudes por lado, como o relatorio SisDEA apresenta
+        # (minimo e maximo com o desvio percentual de cada um).
+        "ic80_amplitude_inferior_percentual": (
+            100.0 * (valor - ic_inferior) / valor
+            if valor else math.nan),
+        "ic80_amplitude_superior_percentual": (
+            100.0 * (ic_superior - valor) / valor
+            if valor else math.nan),
         "intervalo_predicao80_inferior": pred80_inferior,
         "intervalo_predicao80_superior": pred80_superior,
         "intervalo_predicao80_amplitude_percentual": (
@@ -1035,6 +1043,12 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x,
         f"Ra²= {_fmt(modelo['r2_ajustado'])}",
         f"O coeficiente de correlação da estimativa é R={_fmt(r)}, "
         f"correlação {_classe_correlacao(r)}.",
+        "Coeficiente de correlação da regressão (raiz do R² da "
+        f"regressão) R={_fmt(math.sqrt(max(modelo['r2_regressao'], 0.0)))}; "
+        "da estimativa pela raiz do R² da estimativa "
+        f"R={_fmt(math.sqrt(max(modelo['r2_estimativa'], 0.0)))} "
+        "(leitura dos relatórios clássicos; o R da estimativa "
+        "acima é a correlação entre valor real e estimado).",
         "TESTE DE HIPÓTESE DOS REGRESSORES",
         f"As significâncias dos regressores são, respectivamente "
         f"{lista_sig}, {leitura_regressores}",
@@ -1267,6 +1281,56 @@ def relatorio_texto(r):
             f"{_fmt_percentual(f['observado_percentual'])} dos resíduos"
             for f in r["normalidade_frequencia"]) + ".",
     ]
+    linhas += ["", "ESTATÍSTICAS DESCRITIVAS (dados utilizados)"]
+    for dsc in r.get("descritivas", []):
+        linhas.append(
+            f"{dsc['variavel']} ({dsc['papel']}): mínimo "
+            f"{_fmt(dsc['minimo'], 2)}; máximo {_fmt(dsc['maximo'], 2)}; "
+            f"amplitude {_fmt(dsc['amplitude'], 2)}; média "
+            f"{_fmt(dsc['media'], 2)}.")
+    if r.get("anova"):
+        a = r["anova"]
+        linhas += ["", f"ANÁLISE DA VARIÂNCIA (escala: {a['escala']})"]
+        for rotulo, chave in (("Explicada", "explicada"),
+                              ("Não explicada", "nao_explicada"),
+                              ("Total", "total")):
+            parte = a[chave]
+            qm = (_fmt(parte["quadrado_medio"], 6)
+                  if parte["quadrado_medio"] is not None else "—")
+            linhas.append(
+                f"{rotulo}: soma de quadrados "
+                f"{parte['soma_quadrados']:.6g}; graus de liberdade "
+                f"{parte['graus_liberdade']}; quadrado médio {qm}.")
+        linhas.append(
+            f"F = {_fmt(a['f'], 3)}; significância do modelo "
+            f"{_fmt_percentual(a['significancia_percentual'], 4)}.")
+    if r.get("micronumerosidade"):
+        micro = r["micronumerosidade"]
+        linhas += ["", "MICRONUMEROSIDADE",
+                   f"n = {micro['n']} dados, k = {micro['k']} variáveis; "
+                   f"mínimo geral 3(k+1) = {micro['n_minimo_geral']}: "
+                   f"{'atendida' if micro['atendida_geral'] else 'NÃO atendida'}."]
+        for dic in micro["dicotomicas"]:
+            contagens = ", ".join(
+                f"{valor}: {qtd} dado(s)"
+                for valor, qtd in dic["contagens"].items())
+            linhas.append(
+                f"Dicotômica {dic['variavel']}: {contagens}; menor "
+                f"contagem {dic['menor_contagem']} (mínimo de "
+                f"{dic['minimo_mesma_caracteristica']} dados de mesma "
+                f"característica): "
+                f"{'atendida' if dic['atendida'] else 'NÃO atendida'}.")
+    if r.get("estimativa_fronteira"):
+        ef = r["estimativa_fronteira"]
+        linhas += [
+            "", "EXTRAPOLAÇÃO E VALOR NA FRONTEIRA AMOSTRAL",
+            "O avaliando extrapola a faixa amostral; a estimativa "
+            "principal é no ponto do avaliando. Com as variáveis "
+            "truncadas nos limites da amostra, o valor seria "
+            f"{_fmt_reais(ef['valor_estimado'])}, IC de 80% de "
+            f"{_fmt_reais(ef['ic80_inferior'])} a "
+            f"{_fmt_reais(ef['ic80_superior'])} (amplitude "
+            f"{_fmt_percentual(ef['ic80_amplitude_percentual'])})."]
     if r["sinalizados"]:
         linhas += ["", "DADOS SINALIZADOS PARA SANEAMENTO "
                    "(decisão do avaliador, nada retirado "
@@ -1303,6 +1367,11 @@ def analisar_csv(texto: str, escolha: str = "",
     tipos_permitidos = [t for t in op.get("tipos", TIPOS) if t in TIPOS]
     if not tipos_permitidos:
         raise ValueError("Selecione ao menos uma transformação.")
+    total_dados = len(ids)
+    excluidos_detalhe = [
+        {"dado": ids[i], nome_y: float(y[i]),
+         **{nomes_x[j]: float(x[i, j]) for j in range(x.shape[1])}}
+        for i, ident in enumerate(ids) if ident in set(excluir)]
     if excluir:
         manter = [i for i, ident in enumerate(ids)
                   if ident not in set(excluir)]
@@ -1425,6 +1494,8 @@ def analisar_csv(texto: str, escolha: str = "",
         "eh_avaliando": [False] * n + [True],
     }
     graficos["alavancagem"] = [float(v) for v in ajuste["alavancagem"]]
+    # curvas_elasticidade e montada adiante, com as demais
+    # saidas de fundamentacao; ver graficos["elasticidade"].
     graficos["pairplot"] = {
         "rotulos": [nome_y] + list(nomes_x),
         "series": [[float(v) for v in y]]
@@ -1440,6 +1511,12 @@ def analisar_csv(texto: str, escolha: str = "",
         "dado": ids[i],
         "observado": float(y[i]),
         "estimado": float(estimado_original[i]),
+        # Escala linearizada, como a tabela de residuos do
+        # relatorio SisDEA (observado, estimado e residuo em
+        # 1/y, ln(y) etc., conforme a transformacao do preco).
+        "observado_transformado": float(yt[i]),
+        "estimado_transformado": float(yt[i] - ajuste["residuo"][i]),
+        "residuo_transformado": float(ajuste["residuo"][i]),
         "residuo_relativo_percentual": float(100 * residuo_relativo[i]),
         "padronizado": float(ajuste["padronizado"][i]),
         "studentizado": float(ajuste["studentizado"][i]),
@@ -1482,14 +1559,154 @@ def analisar_csv(texto: str, escolha: str = "",
         observado = 100.0 * float(np.mean(np.abs(padronizado) <= limite))
         normalidade_frequencia.append({
             "intervalo": f"[-{limite:.2f};+{limite:.2f}]".replace(".", ","),
+            "curva_normal_percentual": 100.0 * float(
+                stats.norm.cdf(limite) - stats.norm.cdf(-limite)),
             "curva_normal_min": faixa_normal[0],
             "curva_normal_max": faixa_normal[1],
             "observado_percentual": observado,
             "dentro_da_faixa": bool(
                 faixa_normal[0] <= observado <= faixa_normal[1]),
         })
+    # --- Saidas classicas de fundamentacao (conferencia com o
+    # relatorio SisDEA completo, Pelli Sistemas, em 23/12/2026):
+    # descritivas, ANOVA, micronumerosidade dicotomica, fronteira
+    # amostral, elasticidade no ponto medio e tabela da amostra.
+    descritivas = []
+    for nome, coluna, papel in (
+            [(nomes_x[j], x[:, j], "explicativa") for j in range(k)]
+            + [(nome_y, y, "dependente")]):
+        descritivas.append({
+            "variavel": nome, "papel": papel,
+            "minimo": float(coluna.min()),
+            "maximo": float(coluna.max()),
+            "amplitude": float(coluna.max() - coluna.min()),
+            "media": float(coluna.mean())})
+    sq_nao_explicada = float(ajuste["residuo"] @ ajuste["residuo"])
+    sq_total = float(((yt - yt.mean()) ** 2).sum())
+    sq_explicada = sq_total - sq_nao_explicada
+    anova = {
+        "escala": f"{nome_y} em {melhor['tipo_y']}",
+        "explicada": {"soma_quadrados": sq_explicada,
+                      "graus_liberdade": int(k),
+                      "quadrado_medio": sq_explicada / k if k else None},
+        "nao_explicada": {
+            "soma_quadrados": sq_nao_explicada,
+            "graus_liberdade": int(ajuste["gl"]),
+            "quadrado_medio": sq_nao_explicada / ajuste["gl"]},
+        "total": {"soma_quadrados": sq_total,
+                  "graus_liberdade": int(n - 1),
+                  "quadrado_medio": None},
+        "f": float(ajuste["f"]),
+        "significancia_percentual": 100.0 * float(ajuste["f_p"]),
+    }
+    dicotomicas = []
+    for j in range(k):
+        valores = sorted(set(float(v) for v in x[:, j]))
+        if valores and set(valores) <= {0.0, 1.0}:
+            contagens = {str(int(v)): int(np.sum(x[:, j] == v))
+                         for v in valores}
+            menor = min(contagens.values())
+            dicotomicas.append({
+                "variavel": nomes_x[j], "contagens": contagens,
+                "menor_contagem": menor,
+                "minimo_mesma_caracteristica": 3,
+                "atendida": bool(menor >= 3)})
+    micronumerosidade = {
+        "n": n, "k": k, "n_minimo_geral": 3 * (k + 1),
+        "atendida_geral": bool(n >= 3 * (k + 1)),
+        "dicotomicas": dicotomicas,
+        "atendida": bool(n >= 3 * (k + 1)
+                         and all(d["atendida"] for d in dicotomicas)),
+    }
+    # Extrapolacao detalhada e valor na fronteira amostral. A
+    # estimativa principal continua no ponto do avaliando; o
+    # valor de fronteira (variaveis truncadas nos limites da
+    # amostra) e apresentado a parte porque e ele que o
+    # relatorio SisDEA mostra como estimativa quando ha
+    # extrapolacao (conferido no avaliando 1 do exemplo dele:
+    # area 350 truncada em 360, valor e IC80 da fronteira).
+    fronteira = np.minimum(np.maximum(avaliando, x.min(axis=0)),
+                           x.max(axis=0))
+    extrapolacao_detalhada = []
+    for j in range(k):
+        fora = bool(avaliando[j] < x[:, j].min()
+                    or avaliando[j] > x[:, j].max())
+        if fora:
+            ponto = np.array(avaliando, dtype=float)
+            ponto[j] = fronteira[j]
+            valor_fronteira_j = estimar(
+                ajuste, ponto, melhor["tipo_y"],
+                melhor["tipos_x"])["valor_estimado"]
+            desvio = (100.0 * (avaliando[j] - fronteira[j])
+                      / fronteira[j] if fronteira[j] else math.nan)
+            desvio_valor = (
+                100.0 * (estimativa["valor_estimado"] - valor_fronteira_j)
+                / valor_fronteira_j if valor_fronteira_j else math.nan)
+        else:
+            valor_fronteira_j = estimativa["valor_estimado"]
+            desvio = 0.0
+            desvio_valor = 0.0
+        extrapolacao_detalhada.append({
+            "variavel": nomes_x[j], "avaliando": float(avaliando[j]),
+            "minimo_amostra": float(x[:, j].min()),
+            "maximo_amostra": float(x[:, j].max()),
+            "fora_da_amostra": fora,
+            "fronteira": float(fronteira[j]),
+            "desvio_percentual": float(desvio),
+            "valor_fronteira": float(valor_fronteira_j),
+            "desvio_valor_percentual": float(desvio_valor)})
+    estimativa_fronteira = None
+    if np.any(fronteira != avaliando):
+        estimativa_fronteira = estimar(
+            ajuste, fronteira, melhor["tipo_y"], melhor["tipos_x"])
+        estimativa_fronteira["avaliando_fronteira"] = [
+            float(v) for v in fronteira]
+    # Elasticidade no ponto medio (medias amostrais) e curvas da
+    # estimativa variando uma variavel de cada vez, demais nas
+    # medias: leitura de coerencia do modelo (Grau III), como os
+    # graficos de elasticidade do relatorio SisDEA.
+    ponto_medio = x.mean(axis=0)
+    valor_ponto_medio = estimar(
+        ajuste, ponto_medio, melhor["tipo_y"],
+        melhor["tipos_x"])["valor_estimado"]
+    elasticidades_ponto_medio = elasticidades(
+        ponto_medio, nomes_x, melhor["tipo_y"], melhor["tipos_x"],
+        ajuste["beta"], valor_ponto_medio)
+    curvas_elasticidade = []
+    for j in range(k):
+        grade = np.linspace(x[:, j].min(), x[:, j].max(), 21)
+        pontos = []
+        for v in grade:
+            ponto = np.array(ponto_medio, dtype=float)
+            ponto[j] = v
+            try:
+                valor_curva = estimar(
+                    ajuste, ponto, melhor["tipo_y"],
+                    melhor["tipos_x"])["valor_estimado"]
+            except (ValueError, ZeroDivisionError):
+                valor_curva = math.nan
+            pontos.append({"x": float(v), "y": float(valor_curva)})
+        curvas_elasticidade.append(
+            {"variavel": nomes_x[j], "pontos": pontos})
+    amostra = [{
+        "dado": ids[i], nome_y: float(y[i]),
+        **{nomes_x[j]: float(x[i, j]) for j in range(k)}}
+        for i in range(n)]
     resultado = {
         "n": n, "k": k, "nome_y": nome_y, "nomes_x": nomes_x,
+        "total_dados": total_dados,
+        "total_variaveis_utilizadas": k + 1,
+        "descritivas": descritivas,
+        "anova": anova,
+        "micronumerosidade": micronumerosidade,
+        "estimativa_fronteira": estimativa_fronteira,
+        "elasticidades_ponto_medio": elasticidades_ponto_medio,
+        "valor_ponto_medio": float(valor_ponto_medio),
+        "amostra": amostra,
+        "excluidos_detalhe": excluidos_detalhe,
+        "r_regressao": float(math.sqrt(max(melhor["r2_regressao"], 0.0))),
+        "r_estimativa_raiz_r2": float(
+            math.sqrt(max(melhor["r2_estimativa"], 0.0))),
         "ids": list(ids), "id_avaliando": id_avaliando,
         "numeracao": numeracao,
         "micronumerosidade_ok": bool(n >= 3 * (k + 1)),
@@ -1554,14 +1771,7 @@ def analisar_csv(texto: str, escolha: str = "",
         "elasticidades": elasticidades(
             avaliando, nomes_x, melhor["tipo_y"], melhor["tipos_x"],
             ajuste["beta"], estimativa["valor_estimado"]),
-        "extrapolacao": [
-            {"variavel": nomes_x[j], "avaliando": float(avaliando[j]),
-             "minimo_amostra": float(x[:, j].min()),
-             "maximo_amostra": float(x[:, j].max()),
-             "fora_da_amostra": bool(
-                 avaliando[j] < x[:, j].min()
-                 or avaliando[j] > x[:, j].max())}
-            for j in range(k)],
+        "extrapolacao": extrapolacao_detalhada,
         "boxcox_continuo": boxcox_continuo(y, x, avaliando, nomes_x),
         "bootstrap": boot,
         "graficos": graficos,
@@ -1571,6 +1781,7 @@ def analisar_csv(texto: str, escolha: str = "",
         "correlacoes": correlacoes(
             y, x, nome_y, nomes_x, melhor["tipo_y"], melhor["tipos_x"]),
     }
+    graficos["elasticidade_ponto_medio"] = curvas_elasticidade
     resultado["relatorio_texto"] = relatorio_texto(resultado)
 
     def limpar(obj):

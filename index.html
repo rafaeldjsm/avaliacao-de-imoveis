@@ -74,7 +74,7 @@
     <li>mostra os gráficos do avaliador: resíduos studentizados, distância de Cook, aderência à normal (QQ-plot e histograma dos resíduos padronizados com a curva normal teórica e a tabela de frequências, leitura visual importante porque a amostra pequena dificulta os testes formais de normalidade) e valor real contra estimado, com os dados sinalizados em destaque;</li>
     <li>apresenta os <strong>heatmaps de correlação e de correlação parcial</strong> entre preço e variáveis (nas escalas transformadas do modelo escolhido), etapa central da análise de multicolinearidade: correlação alta entre variáveis explicativas indica que elas carregam informação parecida e podem inflar os erros-padrão; a parcial mostra a relação líquida entre duas variáveis, controlando todas as demais (não é autocorrelação temporal). Células com |r| &gt; 0,8 entre explicativas ganham destaque, limiar usual de alerta;</li>
     <li>apresenta a equação da estimativa, coeficientes com significância e IC de 80%, tabela de resíduos por dado, bateria de normalidade do notebook (qui-quadrado, Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov e Jarque-Bera), Durbin-Watson, Breusch-Pagan, VIF, Cook, studentizados, alavancagem, gráfico de influência, banda do IC de 80% por dado, pairplot, PCA, elasticidades no ponto do avaliando, extrapolação e Box-Cox contínuo;</li>
-    <li>verifica a micronumerosidade usual da norma, n ≥ 3(k+1);</li>
+    <li>verifica a micronumerosidade usual da norma, n ≥ 3(k+1), e a das variáveis dicotômicas (mínimo de 3 dados de mesma característica); apresenta estatísticas descritivas, análise da variância (ANOVA) e a tabela dos dados utilizados;</li>
     <li>estima o valor do avaliando sempre com o <strong>intervalo de confiança de 80%</strong> da estimativa (mínimo, máximo e amplitude percentual), como pede a fundamentação da NBR 14653-2, além do intervalo de predição de 95%, do campo de arbítrio de ±15% e do intervalo percentil por bootstrap (2.000 reamostras, semente fixa, reproduzível). O IC de 80% é o da média estimada no ponto do avaliando, sem o termo de uma observação nova; por isso é mais estreito que o intervalo de predição;</li>
     <li><strong>sinaliza</strong> dados para saneamento, com o motivo. Nada é excluído automaticamente: a decisão, registrada, é do avaliador.</li>
   </ul>
@@ -172,7 +172,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py?v=20261223-7transformacoes')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261223-sisdea')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {
@@ -242,6 +242,7 @@ function graficoSVG(titulo, pontos, rotuloX, rotuloY, opcoes = {}) {
   const L = 360, A = 260, m = {e:52, d:12, t:12, b:38};
   let xs = pontos.map(p => p.x), ys = pontos.map(p => p.y);
   if (opcoes.linha) { xs = xs.concat(opcoes.linha.map(p => p.x)); ys = ys.concat(opcoes.linha.map(p => p.y)); }
+  if (opcoes.curva) { xs = xs.concat(opcoes.curva.map(p => p.x)); ys = ys.concat(opcoes.curva.map(p => p.y)); }
   const linhasH = opcoes.h === undefined ? [] : (Array.isArray(opcoes.h) ? opcoes.h : [opcoes.h]);
   ys = ys.concat(linhasH);
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -261,6 +262,11 @@ function graficoSVG(titulo, pontos, rotuloX, rotuloY, opcoes = {}) {
   if (opcoes.linha) {
     const [a, b] = opcoes.linha;
     svg += `<line x1="${X(a.x)}" y1="${Y(a.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" stroke="#14532d" stroke-dasharray="5 4"/>`;
+  }
+  if (opcoes.curva) {
+    const ptsCurva = opcoes.curva.filter(p => Number.isFinite(p.y))
+      .map(p => `${X(p.x)},${Y(p.y)}`).join(' ');
+    svg += `<polyline points="${ptsCurva}" fill="none" stroke="#166534" stroke-width="2"/>`;
   }
   for (const h of linhasH)
     svg += `<line x1="${m.e}" y1="${Y(h)}" x2="${L-m.d}" y2="${Y(h)}" stroke="#b91c1c" stroke-dasharray="5 4"/>`;
@@ -526,17 +532,37 @@ function mostrar(r, rolar = true) {
   const leituraCorr = (m, nome) => Math.abs(m.valor) > corr.limite_alerta
     ? `<strong>alerta</strong>: ${esc(m.par[0])} × ${esc(m.par[1])} com ${nome} ${num(m.valor,2)}, acima de |${num(corr.limite_alerta,2)}|`
     : `maior ${nome} entre explicativas: ${esc(m.par[0])} × ${esc(m.par[1])}, ${num(m.valor,2)}, abaixo do limiar |${num(corr.limite_alerta,2)}|`;
-  const freqNormal = '<table><tr><th>Intervalo</th><th>Curva normal</th><th>Modelo</th><th>Leitura</th></tr>' +
+  const freqNormal = '<table><tr><th>Intervalo</th><th>Curva normal</th><th>Faixa de leitura</th><th>Modelo</th><th>Leitura</th></tr>' +
     r.normalidade_frequencia.map(f =>
-      `<tr><td>${f.intervalo}</td><td>${num(f.curva_normal_min,0)} a ${num(f.curva_normal_max,0)}%</td><td>${num(f.observado_percentual,2)}%</td><td>${f.dentro_da_faixa ? 'dentro da faixa' : 'fora da faixa'}</td></tr>`).join('') +
+      `<tr><td>${f.intervalo}</td><td>${num(f.curva_normal_percentual,0)}%</td><td>${num(f.curva_normal_min,0)} a ${num(f.curva_normal_max,0)}%</td><td>${num(f.observado_percentual,2)}%</td><td>${f.dentro_da_faixa ? 'dentro da faixa' : 'fora da faixa'}</td></tr>`).join('') +
     '</table>';
-  const tabelaResiduos = '<div class="rolagem"><table><tr><th>Dado</th><th>Observado</th><th>Estimado</th><th>Resíduo relativo</th><th>Padronizado</th><th>Studentizado</th><th>Cook</th><th>Alavancagem</th></tr>' +
-    r.residuos.map(x => `<tr><td>${esc(x.dado)}</td><td>${brl(x.observado)}</td><td>${brl(x.estimado)}</td><td>${num(x.residuo_relativo_percentual,2)}%</td><td>${num(x.padronizado,2)}${x.outlier_padronizado ? ' *' : ''}</td><td>${num(x.studentizado,2)}</td><td>${num(x.cook,3)}${x.influente_cook1 ? ' *' : ''}</td><td>${num(x.alavancagem,3)}</td></tr>`).join('') + '</table></div>';
+  const tabelaDescritivas = '<table><tr><th>Variável</th><th>Papel</th><th>Mínimo</th><th>Máximo</th><th>Amplitude</th><th>Média</th></tr>' +
+    (r.descritivas || []).map(dsc => `<tr><td>${esc(dsc.variavel)}</td><td>${esc(dsc.papel)}</td><td>${num(dsc.minimo,2)}</td><td>${num(dsc.maximo,2)}</td><td>${num(dsc.amplitude,2)}</td><td>${num(dsc.media,2)}</td></tr>`).join('') + '</table>';
+  const a = r.anova;
+  const tabelaAnova = a ? '<table><tr><th>Fonte de variação</th><th>Soma dos quadrados</th><th>Graus de liberdade</th><th>Quadrado médio</th><th>F</th></tr>' +
+    [['Explicada', a.explicada], ['Não explicada', a.nao_explicada], ['Total', a.total]].map(([rotulo, parte], i) =>
+      `<tr><td>${rotulo}</td><td>${parte.soma_quadrados.toExponential(4)}</td><td>${parte.graus_liberdade}</td><td>${parte.quadrado_medio === null ? '—' : parte.quadrado_medio.toExponential(4)}</td><td>${i === 0 ? num(a.f,3) : ''}</td></tr>`).join('') +
+    `</table><p class="legenda">Escala linearizada (${esc(a.escala)}); significância do modelo ${num(a.significancia_percentual,4)}%.</p>` : '';
+  const micro = r.micronumerosidade;
+  const textoMicro = micro ? `<p>n = ${micro.n}, k = ${micro.k}; mínimo geral 3(k+1) = ${micro.n_minimo_geral}: <strong>${micro.atendida_geral ? 'atendida' : 'NÃO atendida'}</strong>.` +
+    (micro.dicotomicas.length ? ' Dicotômicas (mínimo de 3 dados de mesma característica): ' +
+      micro.dicotomicas.map(dic => `${esc(dic.variavel)} (${Object.entries(dic.contagens).map(([v,q]) => `${v}: ${q}`).join(', ')}; menor contagem ${dic.menor_contagem}: <strong>${dic.atendida ? 'atendida' : 'NÃO atendida'}</strong>)`).join('; ') + '.' : ' Nenhuma variável dicotômica (0/1).') + '</p>' : '';
+  const tabelaAmostra = '<div class="rolagem"><table><tr><th>Dado</th><th>' + esc(r.nome_y) + '</th>' +
+    r.nomes_x.map(nome => `<th>${esc(nome)}</th>`).join('') + '</tr>' +
+    (r.amostra || []).map(linha => `<tr><td>${esc(linha.dado)}</td><td>${num(linha[r.nome_y],2)}</td>` +
+      r.nomes_x.map(nome => `<td>${num(linha[nome],2)}</td>`).join('') + '</tr>').join('') +
+    '</table></div>' +
+    ((r.excluidos_detalhe || []).length ? `<p class="legenda">Retirados no saneamento (decisão registrada): ${r.excluidos_detalhe.map(linha => 'dado ' + esc(linha.dado)).join(', ')}.</p>` : '');
+  const graficosElasticidade = ((g.elasticidade_ponto_medio) || []).map(curva =>
+    graficoSVG('Estimativa × ' + curva.variavel + ' (demais nas médias)',
+      [], curva.variavel, 'Valor estimado (R$)', {curva: curva.pontos})).join('');
+  const tabelaResiduos = '<div class="rolagem"><table><tr><th>Dado</th><th>Observado</th><th>Estimado</th><th>Obs. transformado</th><th>Est. transformado</th><th>Resíduo transformado</th><th>Resíduo relativo</th><th>Resíduo/DP</th><th>Studentizado</th><th>Cook</th><th>Alavancagem</th></tr>' +
+    r.residuos.map(x => `<tr><td>${esc(x.dado)}</td><td>${brl(x.observado)}</td><td>${brl(x.estimado)}</td><td>${num(x.observado_transformado,6)}</td><td>${num(x.estimado_transformado,6)}</td><td>${num(x.residuo_transformado,6)}</td><td>${num(x.residuo_relativo_percentual,2)}%</td><td>${num(x.padronizado,2)}${x.outlier_padronizado ? ' *' : ''}</td><td>${num(x.studentizado,2)}</td><td>${num(x.cook,3)}${x.influente_cook1 ? ' *' : ''}</td><td>${num(x.alavancagem,3)}</td></tr>`).join('') + '</table></div>';
   const tabelaNormalidade = '<table><tr><th>Teste</th><th>Estatística</th><th>p-valor</th><th>Leitura a 5%</th></tr>' +
     r.testes_normalidade.map(t => `<tr><td>${t.teste}</td><td>${num(t.estatistica,3)}</td><td>${t.p_valor === null ? 'crítico 5%: ' + num(t.valor_critico_5,3) : num(t.p_valor * 100,2) + '%'}</td><td style="text-align:left">${t.leitura}</td></tr>`).join('') + '</table>';
-  const tabelaElasticidades = '<table><tr><th>Variável</th><th>Elasticidade no avaliando</th><th>Avaliando</th><th>Faixa da amostra</th><th>Extrapolação</th></tr>' +
-    r.elasticidades.map((el,i) => { const ex = r.extrapolacao[i];
-      return `<tr><td>${esc(el.variavel)}</td><td>${el.elasticidade === null ? '—' : num(el.elasticidade,3)}</td><td>${num(ex.avaliando,2)}</td><td>${num(ex.minimo_amostra,2)} a ${num(ex.maximo_amostra,2)}</td><td>${ex.fora_da_amostra ? '<strong>fora</strong>' : 'dentro'}</td></tr>`; }).join('') + '</table>';
+  const tabelaElasticidades = '<table><tr><th>Variável</th><th>Elasticidade no avaliando</th><th>Elasticidade no ponto médio</th><th>Avaliando</th><th>Faixa da amostra</th><th>Extrapolação</th><th>Desvio da fronteira</th><th>Desvio no valor</th></tr>' +
+    r.elasticidades.map((el,i) => { const ex = r.extrapolacao[i]; const em = (r.elasticidades_ponto_medio || [])[i];
+      return `<tr><td>${esc(el.variavel)}</td><td>${el.elasticidade === null ? '—' : num(el.elasticidade,3)}</td><td>${em && em.elasticidade !== null ? num(em.elasticidade,3) : '—'}</td><td>${num(ex.avaliando,2)}</td><td>${num(ex.minimo_amostra,2)} a ${num(ex.maximo_amostra,2)}</td><td>${ex.fora_da_amostra ? '<strong>fora</strong>' : 'dentro'}</td><td>${ex.fora_da_amostra ? num(ex.desvio_percentual,2) + '%' : '—'}</td><td>${ex.fora_da_amostra ? num(ex.desvio_valor_percentual,2) + '%' : '—'}</td></tr>`; }).join('') + '</table>';
   const tabelaPCA = r.pca ? '<div class="rolagem"><table><tr><th>Componente</th>' +
     r.pca.autovalores.map((_,i) => `<th>CP${i+1}</th>`).join('') + '</tr>' +
     `<tr><td>Variância explicada</td>${r.pca.variancia_percentual.map(v => `<td>${num(v,1)}%</td>`).join('')}</tr>` +
@@ -554,12 +580,13 @@ function mostrar(r, rolar = true) {
     <div class="rolagem"><table>
       <tr><th>Transformações</th><th>R² estimativa</th><th>R² regressão</th><th>Pior significância</th><th>Amplitude IC 80%</th><th>Nota combinada</th><th>Atende critérios</th><th>Valor estimado</th><th></th></tr>
       ${linhasTabela}</table></div>
-    <p><strong>Modelo em uso</strong> (${r.criterio_padrao ? 'padrão inicial: maior R² da estimativa' : 'escolhido pelo avaliador'}): ${r.nome_y} em <strong>${r.modelo.tipo_y}</strong>; ${transformacoes}. R² da estimativa: <strong>${num(r.modelo.r2_estimativa)}</strong>; R² da regressão: <strong>${num(r.modelo.r2_regressao)}</strong>; R² ajustado: ${num(r.modelo.r2_ajustado)}; R da estimativa: ${num(r.r_estimativa)}; ${r.graus_liberdade_erro} graus de liberdade do erro.</p>
+    <p><strong>Modelo em uso</strong> (${r.criterio_padrao ? 'padrão inicial: maior R² da estimativa' : 'escolhido pelo avaliador'}): ${r.nome_y} em <strong>${r.modelo.tipo_y}</strong>; ${transformacoes}. R² da estimativa: <strong>${num(r.modelo.r2_estimativa)}</strong>; R² da regressão: <strong>${num(r.modelo.r2_regressao)}</strong>; R² ajustado: ${num(r.modelo.r2_ajustado)}; R da estimativa (real × estimado): ${num(r.r_estimativa)}; R da regressão: ${num(r.r_regressao)}; R da estimativa pela raiz do R²: ${num(r.r_estimativa_raiz_r2)}; ${r.graus_liberdade_erro} graus de liberdade do erro.</p>
     <p><strong>Equação da estimativa:</strong> <code>${esc(r.equacao)}</code></p>
     ${r.modelo_linear_basico ? `<p class="legenda">Modelo linear básico sem transformação (análise inicial do notebook): R² ${num(r.modelo_linear_basico.r2_regressao)}, pior significância ${num(r.modelo_linear_basico.pior_significancia*100,2)}%, valor ${brl(r.modelo_linear_basico.valor_estimado)}, IC de 80% de ${brl(r.modelo_linear_basico.ic80_inferior)} a ${brl(r.modelo_linear_basico.ic80_superior)} (amplitude ${num(r.modelo_linear_basico.ic80_amplitude_percentual,2)}%).</p>` : ''}
     <p class="valor">${brl(e.valor_estimado)}</p>
     <div class="grade">
-      <div class="mini"><h3>Intervalo de confiança (80%)</h3>Estimado ${brl(e.valor_estimado)}<br>Mínimo ${brl(e.ic80_inferior)}<br>Máximo ${brl(e.ic80_superior)}<br>Amplitude ${num(e.ic80_amplitude_percentual,2)}%</div>
+      <div class="mini"><h3>Intervalo de confiança (80%)</h3>Estimado ${brl(e.valor_estimado)}<br>Mínimo ${brl(e.ic80_inferior)} (−${num(e.ic80_amplitude_inferior_percentual,2)}%)<br>Máximo ${brl(e.ic80_superior)} (+${num(e.ic80_amplitude_superior_percentual,2)}%)<br>Amplitude total ${num(e.ic80_amplitude_percentual,2)}%</div>
+      ${r.estimativa_fronteira ? `<div class="mini"><h3>Valor na fronteira amostral</h3>O avaliando extrapola a amostra; truncando as variáveis nos limites amostrais, o valor seria ${brl(r.estimativa_fronteira.valor_estimado)}, IC de 80% de ${brl(r.estimativa_fronteira.ic80_inferior)} a ${brl(r.estimativa_fronteira.ic80_superior)}. A estimativa principal, acima, é no ponto do avaliando.</div>` : ''}
       <div class="mini"><h3>Intervalo de predição (80%)</h3>Mínimo ${brl(e.intervalo_predicao80_inferior)}<br>Máximo ${brl(e.intervalo_predicao80_superior)}<br>Amplitude ${num(e.intervalo_predicao80_amplitude_percentual,2)}%</div>
       <div class="mini"><h3>Intervalo de predição (95%)</h3>${brl(e.intervalo_predicao_inferior)} a ${brl(e.intervalo_predicao_superior)}</div>
       <div class="mini"><h3>Campo de arbítrio (±15%)</h3>${brl(e.campo_arbitrio_inferior)} a ${brl(e.campo_arbitrio_superior)}</div>
@@ -579,6 +606,12 @@ function mostrar(r, rolar = true) {
     <button class="secundario" onclick="baixarRelatorio('txt')">Baixar relatório (.txt)</button>
     <button class="secundario" onclick="baixarRelatorio('doc')">Baixar relatório (Word)</button>
     <button class="secundario" onclick="baixarRelatorio('pdf')">Relatório em PDF (imprimir)</button>
+    <h3>Estatísticas descritivas, ANOVA e micronumerosidade</h3>
+    ${tabelaDescritivas}
+    ${tabelaAnova}
+    ${textoMicro}
+    <h3>Dados da amostra utilizados</h3>
+    ${tabelaAmostra}
     <h3>Gráficos do avaliador</h3>
     <p class="legenda">Pontos vermelhos: dados sinalizados para saneamento. Passe o cursor sobre um ponto para ver o número do dado. Linha tracejada verde: referência (diagonal); vermelha: zero nos resíduos e limite 4/n em Cook.</p>
     <div class="graficos">${graficos}</div>
@@ -611,6 +644,8 @@ function mostrar(r, rolar = true) {
     <h3>Elasticidades e extrapolação</h3>
     <p>Elasticidade no ponto do avaliando (coerência do modelo, Grau III) e posição do avaliando na faixa da amostra.</p>
     ${tabelaElasticidades}
+    <p class="legenda">Curvas da estimativa variando uma variável de cada vez na faixa amostral, demais nas médias amostrais (ponto médio), para leitura da coerência do comportamento das variáveis.</p>
+    <div class="graficos">${graficosElasticidade}</div>
     <h3>Componentes principais (PCA)</h3>
     ${tabelaPCA}
     <h3>Box-Cox contínuo</h3>

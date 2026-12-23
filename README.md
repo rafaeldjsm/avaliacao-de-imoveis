@@ -129,7 +129,23 @@ com a codificação justificada no laudo.
   D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov,
   Jarque-Bera), Durbin-Watson, Breusch-Pagan, VIF e PCA das
   explicativas (variância, cargas e variáveis relevantes).
-- **Micronumerosidade:** verificação de n ≥ 3(k+1).
+- **Micronumerosidade:** verificação de n ≥ 3(k+1) e, para
+  variáveis dicotômicas (0/1), mínimo de 3 dados de mesma
+  característica, com as contagens por categoria.
+- **Saídas clássicas de fundamentação** (conferidas contra o
+  relatório completo do SisDEA, Pelli Sistemas, em 23/12/2026;
+  ver `testes/comparacao_sisdea.md`): estatísticas descritivas
+  (mínimo, máximo, amplitude e média de cada variável e do
+  preço), análise da variância (somas de quadrados, graus de
+  liberdade, quadrados médios e F, na escala linearizada),
+  tabela dos dados utilizados e dos retirados no saneamento,
+  amplitudes do IC de 80% por lado, valor e IC na fronteira
+  amostral quando o avaliando extrapola (a estimativa principal
+  continua no ponto do avaliando; o valor truncado na fronteira
+  é o que o relatório do SisDEA apresenta como estimativa nesse
+  caso), elasticidades no avaliando e no ponto médio com as
+  curvas da estimativa por variável, e resíduos também na
+  escala transformada.
 - **Bootstrap:** 2.000 reamostras de pares, semente fixa, com
   mediana, quartis, IC de 80% e 95%, distribuição do R² da
   estimativa e dos coeficientes.
@@ -154,6 +170,11 @@ com a codificação justificada no laudo.
 - Ajustes exploratórios do notebook fora da fundamentação
   (menor erro absoluto, mínimos quadrados não lineares e
   bootstrap não linear) não foram portados.
+- Um avaliando por cálculo (última linha do CSV); relatórios
+  com vários avaliandos são refeitos trocando essa linha.
+  Variáveis de texto (endereço, informante) e variáveis
+  desabilitadas não entram no CSV: só preço e variáveis
+  numéricas utilizadas no modelo.
 - Sem testes que dependem do statsmodels (diagnósticos com
   numpy/scipy); gráficos simples em SVG, sem interatividade além do
   número do dado ao passar o cursor.
