@@ -181,3 +181,12 @@ tabela existe.
 ## Licença
 
 MIT (veja `LICENSE`). Rafael pode trocar a licença quando quiser.
+
+## Mapa do repositório
+
+| Pasta / arquivo | Conteúdo |
+|---|---|
+| `index.html`, `reglin_core.py` | Ferramenta RegLin no navegador (Pyodide) |
+| `exemplo.csv`, `exemplo_ibape.csv` | Exemplos sintético e do artigo IBAPE-GO |
+| `python/` | Módulos de avaliação fora do navegador: depreciação Ross-Heidecke e método evolutivo, documentados e testados |
+| `historico/` | Notebooks originais de avaliação (RegLin Conab, bootstrap IBAPE, Ross-Heidecke) e dados de exemplo, vindos do repositório Engenharia em 22/12/2026 |
