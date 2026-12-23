@@ -45,6 +45,9 @@
   .grafico h3 { margin:.1rem 0 .3rem; font-size:1rem; color:var(--destaque); }
   .grafico svg { width:100%; height:auto; display:block; }
   .legenda { font-size:.85rem; color:var(--suave); }
+  pre.analise { white-space:pre-wrap; background:#f7f5f0; border:1px solid var(--borda);
+                border-radius:8px; padding:.9rem 1rem; font-family:Georgia,serif;
+                font-size:.98rem; line-height:1.6; }
   #status { font-style:italic; color:var(--suave); }
   code { background:#f0ece2; padding:.05rem .3rem; border-radius:4px; }
   footer { padding:0 1rem 2rem; color:var(--suave); font-size:.92rem; }
@@ -145,7 +148,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py?v=20261223-ic80')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261223-analise')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {
@@ -392,10 +395,15 @@ function mostrar(r, rolar = true) {
     <p class="valor">${brl(e.valor_estimado)}</p>
     <div class="grade">
       <div class="mini"><h3>Intervalo de confiança (80%)</h3>Estimado ${brl(e.valor_estimado)}<br>Mínimo ${brl(e.ic80_inferior)}<br>Máximo ${brl(e.ic80_superior)}<br>Amplitude ${num(e.ic80_amplitude_percentual,2)}%</div>
+      <div class="mini"><h3>Intervalo de predição (80%)</h3>Mínimo ${brl(e.intervalo_predicao80_inferior)}<br>Máximo ${brl(e.intervalo_predicao80_superior)}<br>Amplitude ${num(e.intervalo_predicao80_amplitude_percentual,2)}%</div>
       <div class="mini"><h3>Intervalo de predição (95%)</h3>${brl(e.intervalo_predicao_inferior)} a ${brl(e.intervalo_predicao_superior)}</div>
       <div class="mini"><h3>Campo de arbítrio (±15%)</h3>${brl(e.campo_arbitrio_inferior)} a ${brl(e.campo_arbitrio_superior)}</div>
       <div class="mini"><h3>Bootstrap percentil (95%)</h3>${brl(b.ic_percentil_inferior)} a ${brl(b.ic_percentil_superior)}<br><small>${b.replicacoes_validas} reamostras válidas, semente fixa</small></div>
     </div>
+    <h3>Análise para o laudo (texto)</h3>
+    <p class="legenda">Redação clássica da análise de determinação e correlação, testes de hipótese, intervalo de predição de 80% e campo de arbítrio, recalculada para o modelo em uso. Confira os números antes de colar no laudo: o texto não substitui a fundamentação do avaliador.</p>
+    <pre class="analise" id="analise-textual">${esc(r.analise_textual)}</pre>
+    <button class="secundario" onclick="navigator.clipboard.writeText(document.getElementById('analise-textual').innerText).then(()=>{this.textContent='Texto copiado';})">Copiar análise</button>
     <h3>Gráficos do avaliador</h3>
     <p class="legenda">Pontos vermelhos: dados sinalizados para saneamento. Passe o cursor sobre um ponto para ver o número do dado. Linha tracejada verde: referência (diagonal); vermelha: zero nos resíduos e limite 4/n em Cook.</p>
     <div class="graficos">${graficos}</div>

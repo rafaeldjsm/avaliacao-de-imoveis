@@ -283,6 +283,9 @@ def buscar(y: np.ndarray, x: np.ndarray):
                 "r2_regressao": float(r2[idx]),
                 "r2_ajustado": float(r2a[idx]),
                 "r2_estimativa": float(r2e[idx]),
+                "r2_estimativa_ajustado": float(
+                    1 - (1 - r2e[idx]) * (len(y) - 1)
+                    / (len(y) - x.shape[1] - 1)),
             })
     if not melhores:
         raise ValueError("Nenhuma combinação válida de transformações.")
@@ -344,7 +347,7 @@ def ajustar(y, x, tipo_y, tipos_x):
     return {
         "beta": beta, "se": se, "t": tval, "p": pval, "s": math.sqrt(s2),
         "gl": gl, "xtx_inv": xtx_inv, "r2": r2, "r2_ajustado": r2a,
-        "f_p": f_p, "residuo": residuo,
+        "f": f_stat, "f_p": f_p, "residuo": residuo,
         # Erro padronizado do artigo/laudo: resíduo / erro-padrão da
         # regressão (s). É o do histograma de aderência à normal;
         # difere do studentizado externo, usado no saneamento.
@@ -352,7 +355,7 @@ def ajustar(y, x, tipo_y, tipos_x):
         "alavancagem": alavancagem,
         "studentizado": studentizado, "cook": cook,
         "diagnosticos": {
-            "r2_ajustado": r2a, "f_p_valor": f_p,
+            "r2_ajustado": r2a, "f": f_stat, "f_p_valor": f_p,
             "shapiro_p": float(stats.shapiro(residuo).pvalue),
             "durbin_watson": dw, "breusch_pagan_p": bp_p,
             "vif_maximo": max(vif), "cook_maximo": float(cook.max()),
@@ -393,6 +396,8 @@ def estimar(ajuste, avaliando, tipo_y, tipos_x):
         return inferior, superior
 
     ic_inferior, ic_superior = intervalo(NIVEL_IC, predicao=False)
+    pred80_inferior, pred80_superior = intervalo(
+        NIVEL_IC, predicao=True)
     inferior, superior = intervalo(1 - ALFA, predicao=True)
     return {
         "valor_estimado": valor,
@@ -400,6 +405,11 @@ def estimar(ajuste, avaliando, tipo_y, tipos_x):
         "ic80_superior": ic_superior,
         "ic80_amplitude_percentual": (
             100.0 * (ic_superior - ic_inferior) / valor
+            if valor else math.nan),
+        "intervalo_predicao80_inferior": pred80_inferior,
+        "intervalo_predicao80_superior": pred80_superior,
+        "intervalo_predicao80_amplitude_percentual": (
+            100.0 * (pred80_superior - pred80_inferior) / valor
             if valor else math.nan),
         "intervalo_predicao_inferior": inferior,
         "intervalo_predicao_superior": superior,
@@ -503,6 +513,112 @@ def correlacoes(y, x, nome_y, nomes_x, tipo_y, tipos_x):
 
 def _chave(modelo):
     return (modelo["tipo_y"], tuple(modelo["tipos_x"]))
+
+
+def _fmt(valor, casas=3):
+    """Número em pt-BR, com vírgula decimal."""
+    return f"{valor:.{casas}f}".replace(".", ",")
+
+
+def _fmt_percentual(valor, casas=2):
+    """Percentual enxuto: 0%, 0,04%, 0,0005% (sem zeros à toa)."""
+    texto = f"{valor:.{casas}f}".rstrip("0").rstrip(".")
+    if texto in ("", "-0"):
+        texto = "0"
+    return texto.replace(".", ",") + "%"
+
+
+def _fmt_reais(valor):
+    texto = f"{valor:,.2f}"
+    return "R$ " + texto.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _classe_correlacao(r):
+    a = abs(r)
+    if a >= 0.9:
+        return "fortíssima"
+    if a >= 0.7:
+        return "muito forte"
+    if a >= 0.5:
+        return "forte"
+    if a >= 0.3:
+        return "moderada"
+    if a >= 0.1:
+        return "fraca"
+    return "ínfima"
+
+
+def analise_textual(modelo, ajuste, estimativa, nomes_x):
+    """Bloco de texto da análise, pronto para colar no laudo.
+
+    Segue a redação clássica dos softwares de avaliação: Ra² da
+    estimativa (escala original) e da regressão (linearização),
+    R = raiz do R² da estimativa (correlação entre valor real e estimado), significâncias dos regressores
+    (constante primeiro, como na tabela de coeficientes), teste F,
+    intervalo de predição de 80% e campo de arbítrio de 15%.
+    Significância é o p-valor em percentual; regressor é dito
+    significante quando a significância não passa de 10%, teto
+    usual de fundamentação na NBR 14653-2.
+    """
+    r = math.sqrt(max(modelo["r2_estimativa"], 0.0))
+    significancias = [100.0 * float(p) for p in ajuste["p"]]
+    termos = ["constante"] + list(nomes_x)
+    # Maior significância entre as variáveis (sem a constante,
+    # que não é variável do modelo).
+    i_max = 1 + int(np.argmax(significancias[1:]))
+    variavel_max = termos[i_max].replace("_", " ").upper()
+    if all(s <= 10.0 for s in significancias[1:]):
+        leitura_regressores = (
+            "o que indica que todos os regressores são significantes.")
+    else:
+        nao = [termos[i].replace("_", " ").upper()
+               for i in range(1, len(termos))
+               if significancias[i] > 10.0]
+        leitura_regressores = (
+            "o que indica regressor(es) não significante(s) a 10%: "
+            + ", ".join(nao) + ".")
+    sig_f = 100.0 * ajuste["f_p"]
+    if sig_f < 1.0:
+        leitura_f = "com significância boa e menor que 1%"
+    elif sig_f <= 5.0:
+        leitura_f = "com significância menor que 5%"
+    elif sig_f <= 10.0:
+        leitura_f = "com significância menor que 10%"
+    else:
+        leitura_f = "com significância acima de 10%"
+    lista_sig = "[" + ", ".join(
+        _fmt_percentual(s) for s in significancias) + "]"
+    return "\n".join([
+        "ANÁLISE DE DETERMINAÇÃO E CORRELAÇÃO",
+        "O coeficiente de determinação da estimativa ajustado é "
+        f"Ra²= {_fmt(modelo['r2_estimativa_ajustado'])}",
+        "O coeficiente de determinação da regressão ajustado é "
+        f"Ra²= {_fmt(modelo['r2_ajustado'])}",
+        f"O coeficiente de correlação da regressão é R={_fmt(r)}, "
+        f"correlação {_classe_correlacao(r)}.",
+        "TESTE DE HIPÓTESE DOS REGRESSORES",
+        f"As significâncias dos regressores são, respectivamente "
+        f"{lista_sig}, {leitura_regressores}",
+        f"A maior significância do modelo é "
+        f"{_fmt_percentual(significancias[i_max])} do regressor da "
+        f"variável: {variavel_max}",
+        "TESTE DE HIPÓTESE DA REGRESSÃO",
+        f"O valor de F de Fisher-Snedecor é F= {_fmt(ajuste['f'])} "
+        f"{leitura_f}, Significância = "
+        f"{_fmt_percentual(sig_f, casas=4)}",
+        "VALORES MÍNIMO E MÁXIMO NO INTERVALO DE PREDIÇÃO DE 80%",
+        "A amplitude do intervalo de predição é "
+        f"{_fmt(estimativa['intervalo_predicao80_amplitude_percentual'], 2)}%",
+        "O valor mínimo do intervalo de predição é "
+        f"{_fmt_reais(estimativa['intervalo_predicao80_inferior'])}",
+        "O valor máximo do intervalo de predição é "
+        f"{_fmt_reais(estimativa['intervalo_predicao80_superior'])}",
+        "VALORES MÍNIMO E MÁXIMO NO INTERVALO DE ARBÍTRIO DE 15%",
+        "O valor mínimo do campo de arbítrio é "
+        f"{_fmt_reais(estimativa['campo_arbitrio_inferior'])}",
+        "O valor máximo do campo de arbítrio é "
+        f"{_fmt_reais(estimativa['campo_arbitrio_superior'])}",
+    ])
 
 
 def analisar_csv(texto: str, escolha: str = "") -> str:
@@ -627,6 +743,8 @@ def analisar_csv(texto: str, escolha: str = "") -> str:
         "vif": {nomes_x[j]: ajuste["vif"][j] for j in range(k)},
         "sinalizados": sinalizados,
         "estimativa": estimativa,
+        "analise_textual": analise_textual(
+            melhor, ajuste, estimativa, nomes_x),
         "bootstrap": boot,
         "graficos": graficos,
         "normalidade_frequencia": normalidade_frequencia,
