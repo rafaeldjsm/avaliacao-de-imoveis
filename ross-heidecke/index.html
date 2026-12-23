@@ -1,0 +1,177 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Depreciação Ross-Heidecke — Rafael Monteiro</title>
+<meta name="description" content="Calculadora aberta de depreciação física Ross-Heidecke e custo de reedição pelo método evolutivo, calculada no navegador.">
+<style>
+:root{color-scheme:light dark;--fg:#17202a;--muted:#5b6b7a;--line:#d8e0e7;--accent:#14532d;--bg:#fff;--card:#f6f8f7}
+@media(prefers-color-scheme:dark){:root{--fg:#e8edf0;--muted:#a7b4be;--line:#34424d;--accent:#7fd6a4;--bg:#11181d;--card:#18222a}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--fg);background:var(--bg);line-height:1.6}
+header,main,footer{max-width:880px;margin:auto;padding:24px}header{border-bottom:1px solid var(--line)}
+h1{font-size:1.9rem;line-height:1.2;margin:.4em 0}h2{margin-top:1.8em}.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+label{display:block;font-weight:600;margin:.6em 0 .2em}input,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+button{padding:10px 18px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer;margin-top:14px}
+@media(prefers-color-scheme:dark){button{color:#0c1710}}
+table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid var(--line);padding:6px 8px;text-align:right}th{text-align:center}
+td:first-child,th:first-child{text-align:left}.destaque{font-weight:700}
+.erro{color:#b3261e;font-weight:600}svg{width:100%;height:auto}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:.92rem}
+</style></head><body>
+<header><p class="muted">Ferramenta aberta · cálculo no seu navegador, nada é enviado</p>
+<h1>Depreciação Ross-Heidecke</h1>
+<p>Depreciação física de benfeitoria pela idade e pelo estado de conservação, e custo de reedição pelo método evolutivo. A conta é feita pela fórmula, não por tabela copiada: a coluna B das tabelas que circulam na internet foi calculada com 0,032% em vez de 0,32%.</p></header>
+<main>
+<section class="card">
+<div class="grid">
+<div>
+<label for="preset">Grupo e padrão (idade referencial e residual)</label>
+<select id="preset"></select>
+<label for="idade">Idade aparente (anos)</label>
+<input id="idade" type="number" min="0" step="any" value="30">
+<label for="vida">Vida útil referencial (anos)</label>
+<input id="vida" type="number" min="1" step="any" value="60">
+<label for="estado">Estado de conservação (Heidecke)</label>
+<select id="estado"></select>
+<label for="residual">Valor residual (%)</label>
+<input id="residual" type="number" min="0" max="100" step="any" value="20">
+</div>
+<div>
+<label for="area">Área equivalente (m²)</label>
+<input id="area" type="number" min="0" step="any" value="2575">
+<label for="cub">Custo unitário básico, CUB (R$/m²)</label>
+<input id="cub" type="number" min="0" step="any" value="1101.36">
+<label for="bdi">BDI (%)</label>
+<input id="bdi" type="number" min="0" step="any" value="18.35">
+<p class="muted">Custo de reprodução = área × CUB × (1 + BDI). Os valores iniciais reproduzem o exemplo do meu notebook: galpão padrão econômico, 30 de 60 anos, reparos simples.</p>
+<button id="calcular" type="button">Calcular</button>
+<p id="erro" class="erro" role="alert"></p>
+</div>
+</div>
+</section>
+
+<section class="card" id="resultado" aria-live="polite"></section>
+
+<section class="card">
+<h2>Curva de depreciação</h2>
+<p class="muted">Coeficiente Ross-Heidecke contra percentual da vida útil, para os estados de conservação. A curva destacada é a do estado escolhido; o ponto é o seu caso.</p>
+<div id="grafico"></div>
+</section>
+
+<section class="card">
+<h2>Tabela gerada pela fórmula</h2>
+<p class="muted">Percentual de depreciação por percentual de idade e estado de conservação, calculado na hora. Confira a coluna B: a 2% da vida útil, 1,34%, e não os 1,05% das tabelas com erro.</p>
+<div style="overflow-x:auto"><table id="tabela"></table></div>
+</section>
+
+<section>
+<h2>Como a conta é feita</h2>
+<p>Com xp = idade aparente dividida pela vida útil referencial, o coeficiente de Ross é kr = xp(xp + 1)/2, média entre a reta e a parábola de Kuentzle. O estado de conservação entra pelo coeficiente de Heidecke kh, e o coeficiente combinado é krh = kr + (1 − kr)·kh. Ele incide sobre a parcela depreciável: a fração que resta do custo de reprodução é vr + (1 − vr)(1 − krh), com vr o valor residual. Multiplicada pelo custo de reprodução, dá o custo de reedição da benfeitoria no método evolutivo, ao qual se soma o valor do terreno, com o fator de comercialização quando cabível.</p>
+<p>A idade é a aparente, julgada em vistoria, não necessariamente a cronológica. Estado de conservação também é juízo de vistoria. A ferramenta calcula; quem fundamenta os parâmetros no laudo é o avaliador.</p>
+</section>
+</main>
+<footer>Rafael de Jesus Silva Monteiro · Ferramentas abertas e notas técnicas. Conteúdo informativo; não substitui o juízo nem a responsabilidade do avaliador.</footer>
+
+<script src="ross_heidecke_core.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const pct = (v, casas = 2) => (v * 100).toLocaleString("pt-BR", {minimumFractionDigits: casas, maximumFractionDigits: casas}) + "%";
+const moeda = (v) => v.toLocaleString("pt-BR", {style: "currency", currency: "BRL"});
+
+const preset = $("preset");
+RossHeidecke.IDADE_REFERENCIAL.forEach(([grupo, padrao, vida, vr], i) => {
+  const op = document.createElement("option");
+  op.value = i;
+  op.textContent = grupo + " · " + padrao + " · " + vida + " anos · residual " + pct(vr, 0);
+  preset.appendChild(op);
+});
+preset.value = "10";
+preset.addEventListener("change", () => {
+  const item = RossHeidecke.IDADE_REFERENCIAL[Number(preset.value)];
+  $("vida").value = item[2];
+  $("residual").value = item[3] * 100;
+});
+
+const estado = $("estado");
+RossHeidecke.ESTADOS_HEIDECKE.forEach((e) => {
+  const op = document.createElement("option");
+  op.value = e.letra;
+  op.textContent = e.letra + " · " + e.rotulo + " · " + pct(e.kh);
+  estado.appendChild(op);
+});
+estado.value = "e";
+
+function desenharGrafico(letraEscolhida, xpCaso, krhCaso) {
+  const W = 820, H = 420, m = {e: 56, d: 16, t: 16, b: 44};
+  const x = (xp) => m.e + xp * (W - m.e - m.d);
+  const y = (v) => H - m.b - v * (H - m.t - m.b);
+  let svg = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Curvas de depreciação Ross-Heidecke por estado de conservação">';
+  for (let g = 0; g <= 10; g++) {
+    const v = g / 10;
+    svg += '<line x1="' + m.e + '" y1="' + y(v) + '" x2="' + (W - m.d) + '" y2="' + y(v) + '" stroke="currentColor" opacity="0.15"/>';
+    svg += '<text x="' + (m.e - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="12" fill="currentColor">' + (v * 100) + '%</text>';
+    svg += '<text x="' + x(v) + '" y="' + (H - m.b + 20) + '" text-anchor="middle" font-size="12" fill="currentColor">' + (v * 100) + '%</text>';
+  }
+  svg += '<text x="' + ((W + m.e) / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="13" fill="currentColor">idade aparente / vida útil referencial</text>';
+  for (const e of RossHeidecke.ESTADOS_HEIDECKE.slice(0, 8)) {
+    const escolhida = e.letra === letraEscolhida;
+    let d = "";
+    for (let i = 0; i <= 100; i++) {
+      const xp = i / 100;
+      d += (i === 0 ? "M" : "L") + x(xp).toFixed(1) + " " + y(RossHeidecke.coeficienteRossHeidecke(xp, e.letra)).toFixed(1) + " ";
+    }
+    svg += '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="' + (escolhida ? 3 : 1) + '" opacity="' + (escolhida ? 1 : 0.35) + '"/>';
+    svg += '<text x="' + x(0.985) + '" y="' + (y(RossHeidecke.coeficienteRossHeidecke(0.985, e.letra)) - 4) + '" text-anchor="end" font-size="12" fill="currentColor" opacity="' + (escolhida ? 1 : 0.6) + '">' + e.letra + "</text>";
+  }
+  svg += '<circle cx="' + x(xpCaso) + '" cy="' + y(krhCaso) + '" r="6" fill="currentColor"/>';
+  svg += "</svg>";
+  $("grafico").innerHTML = svg;
+}
+
+function montarTabela() {
+  const letras = RossHeidecke.ESTADOS_HEIDECKE.slice(0, 8).map((e) => e.letra);
+  let html = "<thead><tr><th>Idade %</th>" + letras.map((l) => "<th>" + l + "</th>").join("") + "</tr></thead><tbody>";
+  for (const linha of RossHeidecke.tabelaRossHeidecke()) {
+    html += "<tr><td>" + linha.percentualIdade + "</td>" +
+      linha.valores.map((v, i) => "<td" + (letras[i] === "b" ? ' class="destaque"' : "") + ">" + pct(v) + "</td>").join("") + "</tr>";
+  }
+  $("tabela").innerHTML = html + "</tbody>";
+}
+
+function calcular() {
+  $("erro").textContent = "";
+  try {
+    const area = Number($("area").value), cub = Number($("cub").value), bdi = Number($("bdi").value) / 100;
+    if (!(area > 0) || !(cub > 0) || !(bdi >= 0)) throw new Error("Área e CUB devem ser positivos e o BDI não pode ser negativo.");
+    const r = RossHeidecke.calcularDepreciacao({
+      idadeAnos: Number($("idade").value),
+      vidaUtilAnos: Number($("vida").value),
+      estado: estado.value,
+      valorResidual: Number($("residual").value) / 100,
+      custoReproducao: area * cub * (1 + bdi),
+    });
+    const rotulo = RossHeidecke.ESTADOS_HEIDECKE.find((e) => e.letra === estado.value).rotulo;
+    $("resultado").innerHTML =
+      "<h2>Resultado</h2><table><tbody>" +
+      "<tr><td>Percentual da vida útil (idade aparente / referencial)</td><td>" + pct(r.percentualIdade) + "</td></tr>" +
+      "<tr><td>Coeficiente de Ross (só idade)</td><td>" + pct(r.coeficienteRoss) + "</td></tr>" +
+      "<tr><td>Coeficiente de Heidecke (" + estado.value + " · " + rotulo + ")</td><td>" + pct(r.coeficienteHeidecke) + "</td></tr>" +
+      '<tr class="destaque"><td>Coeficiente Ross-Heidecke, sobre a parcela depreciável</td><td>' + pct(r.coeficienteRossHeidecke) + "</td></tr>" +
+      "<tr><td>Fator de depreciação (1 − krh)</td><td>" + r.fatorDepreciacao.toLocaleString("pt-BR", {minimumFractionDigits: 4, maximumFractionDigits: 4}) + "</td></tr>" +
+      "<tr><td>Fração restante do custo, já com o valor residual</td><td>" + pct(r.fracaoValorRestante) + "</td></tr>" +
+      "<tr><td>Custo de reprodução</td><td>" + moeda(r.custoReproducao) + "</td></tr>" +
+      "<tr><td>Depreciação</td><td>" + moeda(r.depreciacaoValor) + "</td></tr>" +
+      '<tr class="destaque"><td>Custo de reedição da benfeitoria</td><td>' + moeda(r.custoReedicao) + "</td></tr>" +
+      "</tbody></table>";
+    desenharGrafico(estado.value, r.percentualIdade, r.coeficienteRossHeidecke);
+  } catch (e) {
+    $("erro").textContent = e.message;
+  }
+}
+
+$("calcular").addEventListener("click", calcular);
+montarTabela();
+calcular();
+</script>
+</body></html>
