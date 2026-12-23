@@ -72,8 +72,8 @@ com a codificação justificada no laudo.
 
 ## Método
 
-- **Transformações de variáveis:** identidade, log, raiz quadrada e
-  inversa, para o preço e para cada variável. A busca de combinações é
+- **Transformações de variáveis:** identidade, log, raiz quadrada,
+  inversa e inversa quadrada, para o preço e para cada variável. A busca de combinações é
   **vetorizada** (tensor de desenhos + QR em lote com numpy), sem loop
   sobre modelos.
 - **Critério de escolha: R²**, como se faz em avaliação (não se usa
@@ -181,12 +181,3 @@ tabela existe.
 ## Licença
 
 MIT (veja `LICENSE`). Rafael pode trocar a licença quando quiser.
-
-## Mapa do repositório
-
-| Pasta / arquivo | Conteúdo |
-|---|---|
-| `index.html`, `reglin_core.py` | Ferramenta RegLin no navegador (Pyodide) |
-| `exemplo.csv`, `exemplo_ibape.csv` | Exemplos sintético e do artigo IBAPE-GO |
-| `python/` | Módulos de avaliação fora do navegador: depreciação Ross-Heidecke e método evolutivo, documentados e testados |
-| `historico/` | Notebooks originais de avaliação (RegLin Conab, bootstrap IBAPE, Ross-Heidecke) e dados de exemplo, vindos do repositório Engenharia em 22/12/2026 |

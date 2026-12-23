@@ -15,7 +15,7 @@ import sys
 import numpy as np
 from scipy import stats
 
-TIPOS = ("identidade", "log", "raiz", "inversa")
+TIPOS = ("identidade", "log", "raiz", "inversa", "inversa quadrada")
 ALFA = 0.05
 NIVEL_IC = 0.80  # NBR 14653-2: IC de 80% da estimativa
 CAMPO_ARBITRIO = 0.15
@@ -38,6 +38,8 @@ def transformar(v: np.ndarray, tipo: str) -> np.ndarray:
         return np.sqrt(v)
     if tipo == "inversa":
         return 1.0 / v
+    if tipo == "inversa quadrada":
+        return 1.0 / v ** 2
     raise ValueError(tipo)
 
 
@@ -52,6 +54,8 @@ def inverter(v, tipo: str):
         return v ** 2
     if tipo == "inversa":
         return 1.0 / v
+    if tipo == "inversa quadrada":
+        return 1.0 / np.sqrt(v)
     raise ValueError(tipo)
 
 
@@ -189,7 +193,7 @@ def ler_csv(texto: str):
         raise ValueError("Amostra muito pequena (mínimo prático: 8 dados).")
     if len(cabecalho) - 1 > 8:
         raise ValueError(
-            "Máximo de 8 variáveis nesta versão (busca exaustiva 4^(k+1)).")
+            "Máximo de 8 variáveis nesta versão (busca exaustiva 5^(k+1)).")
     return cabecalho[0], cabecalho[1:], arr[:, 0], arr[:, 1:], \
         np.array(avaliando, dtype=float), ids, id_avaliando, numeracao
 
@@ -534,18 +538,20 @@ def _fmt_reais(valor):
 
 
 def _classe_correlacao(r):
+    """Escala de Dantas (2012): fraca até 0,30; média até 0,70;
+    forte até 0,90; fortíssima acima de 0,90."""
     a = abs(r)
-    if a >= 0.9:
+    if a >= 1.0:
+        return "perfeita"
+    if a > 0.90:
         return "fortíssima"
-    if a >= 0.7:
-        return "muito forte"
-    if a >= 0.5:
+    if a > 0.70:
         return "forte"
-    if a >= 0.3:
-        return "moderada"
-    if a >= 0.1:
+    if a > 0.30:
+        return "média"
+    if a > 0:
         return "fraca"
-    return "ínfima"
+    return "nula"
 
 
 def analise_textual(modelo, ajuste, estimativa, nomes_x):

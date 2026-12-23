@@ -69,7 +69,7 @@
   <h2>Como funciona</h2>
   <p>Você fornece uma amostra de dados de mercado e as características do imóvel avaliando. A ferramenta:</p>
   <ul>
-    <li>testa as combinações de transformação de variáveis (identidade, log, raiz quadrada e inversa, para o preço e para cada variável) de forma vetorizada, sem loop sobre modelos;</li>
+    <li>testa as combinações de transformação de variáveis (identidade, log, raiz quadrada, inversa e inversa quadrada, para o preço e para cada variável) de forma vetorizada, sem loop sobre modelos;</li>
     <li>ordena as combinações pelo <strong>R²</strong>, como se faz em avaliação, apresentando os melhores modelos em dois critérios: <strong>R² da estimativa</strong> (entre valor real e estimado, na escala original do preço) e <strong>R² da regressão</strong> (da linearização, na escala transformada). O modelo inicial é o de maior R² da estimativa, mas a escolha é discricionária do avaliador: clique em qualquer modelo da tabela para ver diagnósticos, gráficos, intervalo, campo de arbítrio e bootstrap recalculados;</li>
     <li>mostra os gráficos do avaliador: resíduos studentizados, distância de Cook, aderência à normal (QQ-plot e histograma dos resíduos padronizados com a curva normal teórica e a tabela de frequências, leitura visual importante porque a amostra pequena dificulta os testes formais de normalidade) e valor real contra estimado, com os dados sinalizados em destaque;</li>
     <li>apresenta os <strong>heatmaps de correlação e de correlação parcial</strong> entre preço e variáveis (nas escalas transformadas do modelo escolhido), etapa central da análise de multicolinearidade: correlação alta entre variáveis explicativas indica que elas carregam informação parecida e podem inflar os erros-padrão; a parcial mostra a relação líquida entre duas variáveis, controlando todas as demais (não é autocorrelação temporal). Células com |r| &gt; 0,8 entre explicativas ganham destaque, limiar usual de alerta;</li>
@@ -148,7 +148,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py?v=20261223-analise')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261223-invquad')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {
