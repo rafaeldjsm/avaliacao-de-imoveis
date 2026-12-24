@@ -57,8 +57,8 @@
 <body>
 <header><div class="interno">
   <h1>RegLin</h1>
-  <p>Avaliação de imóveis por regressão linear múltipla, nos princípios da NBR 14653 (partes 1 e 2).</p>
-  <p>Ferramenta aberta, criada por Rafael de Jesus Silva Monteiro a partir dos notebooks que ele usou em avaliações reais.</p>
+  <p>Avaliação de imóveis por regressão linear múltipla, em conformidade com a NBR 14653 (partes 1 e 2).</p>
+  <p>Ferramenta aberta, criada a partir de scripts que usei em avaliações reais.</p>
 </div></header>
 <main>
 <section class="privacidade">
@@ -69,8 +69,8 @@
   <h2>Como funciona</h2>
   <p>Você fornece uma amostra de dados de mercado e as características do imóvel avaliando. A ferramenta:</p>
   <ul>
-    <li>testa as <strong>7 transformações do notebook original</strong> (1/x², 1/x, 1/√x, ln(x), √x, x e x², para o preço e para cada variável) de forma vetorizada, sem loop sobre modelos; acima de 16.807 combinações, amostra determinística de combinações, como no notebook;</li>
-    <li>ordena as combinações pelo <strong>R²</strong>, como se faz em avaliação, apresentando os melhores modelos em dois critérios: <strong>R² da estimativa</strong> (entre valor real e estimado, na escala original do preço) e <strong>R² da regressão</strong> (da linearização, na escala transformada). O modelo inicial é o de maior R² da estimativa, mas a escolha é discricionária do avaliador: clique em qualquer modelo da tabela para ver diagnósticos, gráficos, intervalo, campo de arbítrio e bootstrap recalculados;</li>
+    <li>testa as <strong>7 transformações do notebook original</strong> (1/x², 1/x, 1/√x, ln(x), √x, x e x², para o preço e para cada variável); acima de 16.807 combinações, amostra determinística de combinações.</li>
+    <li>ordena as combinações pelo <strong>R²</strong>, apresentando os melhores modelos em dois critérios: <strong>R² da estimativa</strong> (entre valor real e estimado, na escala original do preço) e <strong>R² da regressão</strong> (da linearização, na escala transformada). O modelo inicial é o de maior R² da estimativa, mas a escolha é discricionária do avaliador: clique em qualquer modelo da tabela para ver diagnósticos, gráficos, intervalo, campo de arbítrio e bootstrap recalculados;</li>
     <li>mostra os gráficos do avaliador: resíduos studentizados, distância de Cook, aderência à normal (QQ-plot e histograma dos resíduos padronizados com a curva normal teórica e a tabela de frequências, leitura visual importante porque a amostra pequena dificulta os testes formais de normalidade) e valor real contra estimado, com os dados sinalizados em destaque;</li>
     <li>apresenta os <strong>heatmaps de correlação e de correlação parcial</strong> entre preço e variáveis (nas escalas transformadas do modelo escolhido), etapa central da análise de multicolinearidade: correlação alta entre variáveis explicativas indica que elas carregam informação parecida e podem inflar os erros-padrão; a parcial mostra a relação líquida entre duas variáveis, controlando todas as demais (não é autocorrelação temporal). Células com |r| &gt; 0,8 entre explicativas ganham destaque, limiar usual de alerta;</li>
     <li>apresenta a equação da estimativa, coeficientes com significância e IC de 80%, tabela de resíduos por dado, bateria de normalidade do notebook (qui-quadrado, Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov e Jarque-Bera), Durbin-Watson, Breusch-Pagan, VIF, Cook, studentizados, alavancagem, gráfico de influência, banda do IC de 80% por dado, pairplot, PCA, elasticidades no ponto do avaliando, extrapolação e Box-Cox contínuo;</li>
@@ -131,13 +131,13 @@
 </section>
 <section>
   <h2>Sobre e referências</h2>
-  <p>O RegLin nasceu em planilha e virou notebook quando seu autor precisava avaliar imóveis sem os softwares comerciais da área. Fontes do método:</p>
+  <p>O RegLin nasceu em planilha e virou notebook Python quando eu precisava avaliar imóveis e tinha pouca disponibilidade de softwares comerciais da área. Fontes do método:</p>
   <ol>
     <li>Artigo do MBA em Perícia, Auditoria e Gestão Ambiental do IPOG: <a href="https://www.academia.edu/81312158/Aplicação_do_Método_Bootstrap_não_paramétrico_na_avaliação_de_áreas_em_Unidades_de_Conservação">Aplicação do Método Bootstrap não paramétrico na avaliação de áreas em Unidades de Conservação</a> (Academia.edu).</li>
     <li>Artigo publicado na <a href="https://ibape-go.com.br/2022/wp-content/uploads/2023/06/revista-tecnica-ibape-go-1a-edicao-11-2022-rev-06-2023.pdf">revista técnica do IBAPE-GO, 1ª edição, novembro/2022</a> (rev. 06/2023), páginas 39–43 — é dele o exemplo com 15 dados de Goiânia-GO disponível nesta página. O mesmo estudo também está no <a href="https://www.docsity.com/pt/docs/aplicacao-do-metodo-bootstrap-nao-parametrico-aliado-a-regressao-nao-linear-na-avaliacao-d/9427533/">Docsity</a>.</li>
     <li>Vídeo no YouTube, canal EstaTiDados: <a href="https://youtu.be/NwL_MrTzg7w">Avaliação de Imóveis — Rafael de Jesus (Engenheiro IME/RJ)</a>.</li>
   </ol>
-  <p>Código-fonte aberto (licença MIT) no <a href="https://github.com/rafaeldjsm/avaliacao-de-imoveis">repositório GitHub</a>. Limitações declaradas: até 8 variáveis (busca exaustiva de transformações), gráficos em SVG desenhados no navegador, sem os testes que dependem do statsmodels, que não roda completo no navegador; os diagnósticos aqui são calculados com numpy/scipy.</p>
+  <p>Código-fonte aberto (licença MIT) no <a href="https://github.com/rafaeldjsm/avaliacao-de-imoveis">repositório GitHub</a>. Limitações declaradas: até 8 variáveis (busca exaustiva de transformações).</p>
 </section>
 <section>
   <h2>Leituras recomendadas</h2>
