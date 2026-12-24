@@ -1083,8 +1083,60 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x,
     ])
 
 
+def trava_qualitativa(x, avaliando, nomes_x):
+    """Trava de dicotômica e código alocado fora da amostra.
+
+    Anexo A da NBR 14653-2:2011: nas variáveis dicotômicas são
+    vedadas a extrapolação e a interpolação (A.5) e nos códigos
+    alocados é vedada a extrapolação (A.6). Amostra só de ofertas
+    com avaliando transação, ou avaliando num código intermediário
+    inexistente na escala (2,5 numa escala 1/2/3), torna o modelo
+    inservível para esse avaliando: não é extrapolação enquadrável
+    na Tabela 1, é ausência da característica na amostra.
+
+    Detecção, declarada porque a ferramenta não recebe o tipo de
+    cada variável: dicotômica é a variável com valores amostrais
+    apenas em {0, 1} (inclusive um único valor, caso em que a
+    micronumerosidade nem detecta problema); código alocado é a
+    variável com valores amostrais inteiros de 1 a 10, escala de
+    naturais consecutivos a partir de 1 como manda o A.6. Posição
+    da escala ausente na amostra não trava (o A.6 não exige dados
+    em cada posição); trava o avaliando fracionário entre posições
+    ou fora do intervalo da escala. Variável quantitativa discreta
+    com a mesma cara (quartos, vagas) pode gerar falso positivo:
+    o avaliador desativa a trava nas opções, e a desativação fica
+    registrada no resultado e no relatório.
+    """
+    violacoes = []
+    for j, nome in enumerate(nomes_x):
+        valores = sorted(set(float(v) for v in x[:, j]))
+        av = float(avaliando[j])
+        if set(valores) <= {0.0, 1.0}:
+            if all(abs(av - v) > 1e-9 for v in valores):
+                violacoes.append({
+                    "variavel": nome, "tipo": "dicotômica",
+                    "valor_avaliando": av,
+                    "valores_amostra": valores,
+                    "fundamento": "Anexo A, A.5: vedadas a "
+                    "extrapolação e a interpolação em variável "
+                    "dicotômica"})
+        elif all(v == int(v) for v in valores) and \
+                1 <= valores[0] and valores[-1] <= 10:
+            fracionario = abs(av - round(av)) > 1e-9
+            if fracionario or av < valores[0] or av > valores[-1]:
+                violacoes.append({
+                    "variavel": nome, "tipo": "código alocado",
+                    "valor_avaliando": av,
+                    "valores_amostra": valores,
+                    "fundamento": "Anexo A, A.6: vedada a "
+                    "extrapolação em variável expressa por "
+                    "código alocado"})
+    return violacoes
+
+
 def enquadramento_nbr(n, k, ajuste, estimativa, x, avaliando,
-                      tipo_y, tipos_x, nomes_x, declarados=None):
+                      tipo_y, tipos_x, nomes_x, declarados=None,
+                      trava=None):
     """Enquadramento NBR 14653-2:2011, Tabelas 1, 2 e 5 (regressão).
 
     Itens 1 (caracterização do avaliando) e 3 (identificação dos
@@ -1121,7 +1173,19 @@ def enquadramento_nbr(n, k, ajuste, estimativa, x, avaliando,
          "declarado pelo avaliador")
     fora = [j for j in range(k)
             if avaliando[j] < x[:, j].min() or avaliando[j] > x[:, j].max()]
-    if not fora:
+    if trava:
+        # Dicotômica/código alocado fora da amostra não é
+        # extrapolação da Tabela 1: item 4 sem grau, modelo
+        # inservível para este avaliando (Anexo A, A.5/A.6).
+        detalhe = "; ".join(
+            f"{v['variavel']} ({v['tipo']}) com valor "
+            f"{_fmt(v['valor_avaliando'], 2)} do avaliando fora do "
+            f"conjunto amostral "
+            f"{{{', '.join(_fmt(s, 2) for s in v['valores_amostra'])}}}"
+            for v in trava)
+        item(4, "Extrapolação", 0,
+             detalhe + "; modelo inservível para este avaliando")
+    elif not fora:
         item(4, "Extrapolação", 3,
              "avaliando dentro dos limites amostrais em todas as variáveis")
     else:
@@ -1212,6 +1276,23 @@ def relatorio_texto(r):
         linhas.append("Dados retirados no saneamento, por decisão "
                       "registrada do avaliador: "
                       + ", ".join(r["excluidos"]) + ".")
+    if r.get("trava_qualitativa"):
+        linhas += ["", "TRAVA QUALITATIVA — MODELO INSERVÍVEL "
+                   "PARA ESTE AVALIANDO"]
+        for v in r["trava_qualitativa"]:
+            linhas.append(
+                f"A variável {v['variavel']} ({v['tipo']}) tem "
+                f"valor {_fmt(v['valor_avaliando'], 2)} no "
+                f"avaliando, fora do conjunto amostral "
+                f"{{{', '.join(_fmt(s, 2) for s in v['valores_amostra'])}}}. "
+                f"{v['fundamento']}. A estimativa abaixo não é "
+                "apresentada: o modelo não serve para este "
+                "avaliando, e o item 4 do enquadramento fica sem "
+                "grau.")
+    elif r.get("trava_desativada"):
+        linhas += ["", "Trava qualitativa (dicotômica/código "
+                   "alocado, Anexo A A.5/A.6) desativada pelo "
+                   "avaliador nesta rodada, por decisão registrada."]
     linhas += [
         "",
         "MODELO ADOTADO",
@@ -1219,6 +1300,19 @@ def relatorio_texto(r):
             f"{nome} em {tipo}" for nome, tipo in
             zip(r["nomes_x"], m["tipos_x"])) + ".",
         f"Equação: {r['equacao']}",
+    ]
+    if r.get("trava_qualitativa"):
+        linhas += [
+            "",
+            "ESTIMATIVA DO AVALIANDO",
+            "Não apresentada: trava qualitativa ativa (ver acima). "
+            "Os diagnósticos e o enquadramento a seguir descrevem "
+            "o ajuste na amostra, sem valor para o avaliando.",
+            "",
+            "ENQUADRAMENTO — NBR 14653-2:2011 (TABELAS 1, 2 E 5)",
+        ]
+    else:
+        linhas += [
         "",
         "ESTIMATIVA DO AVALIANDO",
         f"Valor estimado: {_fmt_reais(e['valor_estimado'])}",
@@ -1241,7 +1335,7 @@ def relatorio_texto(r):
         r["analise_textual"],
         "",
         "ENQUADRAMENTO — NBR 14653-2:2011 (TABELAS 1, 2 E 5)",
-    ]
+        ]
     romanos = {3: "III", 2: "II", 1: "I", 0: "abaixo de I"}
     for i in enq["itens"]:
         linhas.append(
@@ -1320,7 +1414,7 @@ def relatorio_texto(r):
                 f"{dic['minimo_mesma_caracteristica']} dados de mesma "
                 f"característica): "
                 f"{'atendida' if dic['atendida'] else 'NÃO atendida'}.")
-    if r.get("estimativa_fronteira"):
+    if r.get("estimativa_fronteira") and not r.get("trava_qualitativa"):
         ef = r["estimativa_fronteira"]
         linhas += [
             "", "EXTRAPOLAÇÃO E VALOR NA FRONTEIRA AMOSTRAL",
@@ -1379,8 +1473,26 @@ def analisar_csv(texto: str, escolha: str = "",
             raise ValueError("Exclusões deixam menos de 8 dados.")
         y, x = y[manter], x[manter]
         ids = [ids[i] for i in manter]
-    modelos, avaliadas, busca_exaustiva = buscar(
-        y, x, avaliando, tipos=tipos_permitidos)
+    # Trava qualitativa (Anexo A, A.5/A.6) sobre a amostra
+    # efetivamente utilizada, antes da busca: com dicotômica
+    # constante (amostra só de ofertas) nenhum modelo é válido, e
+    # o aviso tem de ser o da trava, não um erro genérico de busca.
+    trava_desativada = bool(op.get("desativar_trava_qualitativa"))
+    trava = [] if trava_desativada else trava_qualitativa(
+        x, avaliando, nomes_x)
+    try:
+        modelos, avaliadas, busca_exaustiva = buscar(
+            y, x, avaliando, tipos=tipos_permitidos)
+    except ValueError:
+        if not trava:
+            raise
+        return json.dumps({
+            "modelo_inservivel": True,
+            "trava_qualitativa": trava,
+            "trava_desativada": False,
+            "nome_y": nome_y, "nomes_x": nomes_x,
+            "n": int(x.shape[0]),
+        }, ensure_ascii=False)
     por_estimativa = sorted(
         modelos, key=lambda m: m["r2_estimativa"], reverse=True)
     por_regressao = sorted(
@@ -1751,10 +1863,13 @@ def analisar_csv(texto: str, escolha: str = "",
         "estimativa": estimativa,
         "analise_textual": analise_textual(
             melhor, ajuste, estimativa, nomes_x, r_estimativa, n),
+        "modelo_inservivel": bool(trava),
+        "trava_qualitativa": trava,
+        "trava_desativada": trava_desativada,
         "enquadramento": enquadramento_nbr(
             n, k, ajuste, estimativa, x, avaliando,
             melhor["tipo_y"], melhor["tipos_x"], nomes_x,
-            op.get("enquadramento")),
+            op.get("enquadramento"), trava=trava),
         "residuos": residuos,
         "outliers_padronizado": {
             "quantidade": int(n_outliers),
