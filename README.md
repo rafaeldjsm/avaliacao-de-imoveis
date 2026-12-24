@@ -145,6 +145,14 @@ com a codificação justificada no laudo.
   caso), elasticidades no avaliando e no ponto médio com as
   curvas da estimativa por variável, e resíduos também na
   escala transformada.
+- **Estimador declarado:** com a dependente transformada, a
+  retransformação direta entrega a mediana condicional; sem
+  transformação, sob resíduos simétricos, média e mediana
+  coincidem. A NBR 14653-2 fala em estimativa de tendência
+  central sem escolher entre média, mediana e moda; a
+  declaração no resultado, na análise para o laudo e no
+  relatório é transparência estatística, não exigência literal
+  da norma.
 - **Bootstrap:** 2.000 reamostras de pares, semente fixa, com
   mediana, quartis, IC de 80% e 95%, distribuição do R² da
   estimativa e dos coeficientes.

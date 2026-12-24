@@ -78,6 +78,7 @@
     <li>apresenta a equação da estimativa, coeficientes com significância e IC de 80%, tabela de resíduos por dado, bateria de normalidade do notebook (qui-quadrado, Shapiro-Wilk, D'Agostino-Pearson, Anderson-Darling, Kolmogorov-Smirnov e Jarque-Bera), Durbin-Watson, Breusch-Pagan, VIF, Cook, studentizados, alavancagem, gráfico de influência, banda do IC de 80% por dado, pairplot, PCA, elasticidades no ponto do avaliando, extrapolação e Box-Cox contínuo;</li>
     <li>verifica a micronumerosidade usual da norma, n ≥ 3(k+1), e a das variáveis dicotômicas (mínimo de 3 dados de mesma característica); apresenta estatísticas descritivas, análise da variância (ANOVA) e a tabela dos dados utilizados;</li>
     <li>estima o valor do avaliando sempre com o <strong>intervalo de confiança de 80%</strong> da estimativa (mínimo, máximo e amplitude percentual), como pede a fundamentação da NBR 14653-2, além do intervalo de predição de 95%, do campo de arbítrio de ±15% e do intervalo percentil por bootstrap (2.000 reamostras, semente fixa, reproduzível). O IC de 80% é o da média estimada no ponto do avaliando, sem o termo de uma observação nova; por isso é mais estreito que o intervalo de predição;</li>
+    <li>declara o estimador de tendência central adotado: com a dependente transformada, a retransformação direta entrega a <strong>mediana condicional</strong>; sem transformação, sob resíduos simétricos, média e mediana coincidem. A NBR 14653-2 fala em estimativa de tendência central sem escolher entre média, mediana e moda, então a declaração é transparência estatística, não exigência literal da norma;</li>
     <li><strong>sinaliza</strong> dados para saneamento, com o motivo. Nada é excluído automaticamente: a decisão, registrada, é do avaliador.</li>
   </ul>
 </section>
@@ -176,7 +177,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py?v=20261224-2')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261224-3')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {
@@ -603,6 +604,7 @@ function mostrar(r, rolar = true) {
     <p><strong>Equação da estimativa:</strong> <code>${esc(r.equacao)}</code></p>
     ${r.modelo_linear_basico ? `<p class="legenda">Modelo linear básico sem transformação (análise inicial do notebook): R² ${num(r.modelo_linear_basico.r2_regressao)}, pior significância ${num(r.modelo_linear_basico.pior_significancia*100,2)}%, valor ${r.modelo_inservivel ? '— (estimativa travada)' : brl(r.modelo_linear_basico.valor_estimado)}, IC de 80% de ${brl(r.modelo_linear_basico.ic80_inferior)} a ${brl(r.modelo_linear_basico.ic80_superior)} (amplitude ${num(r.modelo_linear_basico.ic80_amplitude_percentual,2)}%).</p>` : ''}
     ${r.modelo_inservivel ? '<p class="valor">Estimativa travada</p>' : `<p class="valor">${brl(e.valor_estimado)}</p>`}
+    ${r.modelo_inservivel ? '' : `<p class="legenda">${esc(r.declaracao_estimador || '')}</p>`}
     <div class="grade" ${r.modelo_inservivel ? 'hidden' : ''}>
       <div class="mini"><h3>Intervalo de confiança (80%)</h3>Estimado ${brl(e.valor_estimado)}<br>Mínimo ${brl(e.ic80_inferior)} (−${num(e.ic80_amplitude_inferior_percentual,2)}%)<br>Máximo ${brl(e.ic80_superior)} (+${num(e.ic80_amplitude_superior_percentual,2)}%)<br>Amplitude total ${num(e.ic80_amplitude_percentual,2)}%</div>
       ${r.estimativa_fronteira ? `<div class="mini"><h3>Valor na fronteira amostral</h3>O avaliando extrapola a amostra; truncando as variáveis nos limites amostrais, o valor seria ${brl(r.estimativa_fronteira.valor_estimado)}, IC de 80% de ${brl(r.estimativa_fronteira.ic80_inferior)} a ${brl(r.estimativa_fronteira.ic80_superior)}. A estimativa principal, acima, é no ponto do avaliando.</div>` : ''}

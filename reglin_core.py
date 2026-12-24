@@ -974,6 +974,35 @@ def _classe_correlacao(r):
     return "nula"
 
 
+def declaracao_estimador(tipo_y):
+    """Declara qual estimador de tendência central foi adotado.
+
+    Com a dependente transformada, a retransformação direta
+    preserva quantis e entrega a mediana condicional (sob erro
+    simétrico na escala modelada); a média condicional exigiria
+    correção. Sem transformação, sob resíduos simétricos, média
+    e mediana coincidem. A NBR 14653-2 fala em estimativa de
+    tendência central sem escolher entre média, mediana e moda:
+    declarar o estimador é transparência estatística, não
+    exigência literal da norma.
+    """
+    if tipo_y == "identidade":
+        return ("Estimativa de tendência central do modelo sem "
+                "transformação da dependente: sob a hipótese de "
+                "resíduos simétricos, média e mediana condicionais "
+                "coincidem. A NBR 14653-2 fala em estimativa de "
+                "tendência central sem escolher entre média, "
+                "mediana e moda; esta declaração é transparência "
+                "estatística, não exigência literal da norma.")
+    return ("Estimativa de tendência central correspondente à "
+            "mediana condicional, obtida pela retransformação "
+            "direta da variável dependente transformada "
+            f"({tipo_y}). A NBR 14653-2 fala em estimativa de "
+            "tendência central sem escolher entre média, mediana "
+            "e moda; esta declaração é transparência estatística, "
+            "não exigência literal da norma.")
+
+
 def analise_textual(modelo, ajuste, estimativa, nomes_x,
                     r_estimativa=None, n=None):
     """Bloco de texto da análise, pronto para colar no laudo.
@@ -1062,6 +1091,7 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x,
         "VALOR ESTIMADO E INTERVALO DE CONFIANÇA DE 80%",
         "O valor estimado do imóvel pelo modelo é "
         f"{_fmt_reais(estimativa['valor_estimado'])}",
+        declaracao_estimador(modelo["tipo_y"]),
         "O valor mínimo estimado no intervalo de confiança de 80% é "
         f"{_fmt_reais(estimativa['ic80_inferior'])}",
         "O valor máximo estimado no intervalo de confiança de 80% é "
@@ -1316,6 +1346,7 @@ def relatorio_texto(r):
         "",
         "ESTIMATIVA DO AVALIANDO",
         f"Valor estimado: {_fmt_reais(e['valor_estimado'])}",
+        declaracao_estimador(m["tipo_y"]),
         f"Intervalo de confiança de 80%: {_fmt_reais(e['ic80_inferior'])} a "
         f"{_fmt_reais(e['ic80_superior'])} "
         f"(amplitude {_fmt_percentual(e['ic80_amplitude_percentual'])})",
@@ -1861,6 +1892,8 @@ def analisar_csv(texto: str, escolha: str = "",
         "vif": {nomes_x[j]: ajuste["vif"][j] for j in range(k)},
         "sinalizados": sinalizados,
         "estimativa": estimativa,
+        "declaracao_estimador": declaracao_estimador(
+            melhor["tipo_y"]),
         "analise_textual": analise_textual(
             melhor, ajuste, estimativa, nomes_x, r_estimativa, n),
         "modelo_inservivel": bool(trava),
