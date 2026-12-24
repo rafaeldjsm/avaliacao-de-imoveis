@@ -172,7 +172,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py?v=20261223-sisdea')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261224')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {

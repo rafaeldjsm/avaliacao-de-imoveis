@@ -133,8 +133,7 @@ com a codificação justificada no laudo.
   variáveis dicotômicas (0/1), mínimo de 3 dados de mesma
   característica, com as contagens por categoria.
 - **Saídas clássicas de fundamentação** (conferidas contra o
-  relatório completo do SisDEA, Pelli Sistemas, em 23/12/2026;
-  ver `testes/comparacao_sisdea.md`): estatísticas descritivas
+  relatório de referência de avaliação em 23/12/2026): estatísticas descritivas
   (mínimo, máximo, amplitude e média de cada variável e do
   preço), análise da variância (somas de quadrados, graus de
   liberdade, quadrados médios e F, na escala linearizada),
@@ -142,7 +141,7 @@ com a codificação justificada no laudo.
   amplitudes do IC de 80% por lado, valor e IC na fronteira
   amostral quando o avaliando extrapola (a estimativa principal
   continua no ponto do avaliando; o valor truncado na fronteira
-  é o que o relatório do SisDEA apresenta como estimativa nesse
+  é o que relatórios de referência apresentam como estimativa nesse
   caso), elasticidades no avaliando e no ponto médio com as
   curvas da estimativa por variável, e resíduos também na
   escala transformada.

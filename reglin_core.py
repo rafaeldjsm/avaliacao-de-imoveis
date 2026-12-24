@@ -577,7 +577,7 @@ def estimar(ajuste, avaliando, tipo_y, tipos_x):
         "ic80_amplitude_percentual": (
             100.0 * (ic_superior - ic_inferior) / valor
             if valor else math.nan),
-        # Amplitudes por lado, como o relatorio SisDEA apresenta
+        # Amplitudes por lado, como o relatorio de referencia apresenta
         # (minimo e maximo com o desvio percentual de cada um).
         "ic80_amplitude_inferior_percentual": (
             100.0 * (valor - ic_inferior) / valor
@@ -1512,7 +1512,7 @@ def analisar_csv(texto: str, escolha: str = "",
         "observado": float(y[i]),
         "estimado": float(estimado_original[i]),
         # Escala linearizada, como a tabela de residuos do
-        # relatorio SisDEA (observado, estimado e residuo em
+        # relatorio de referencia (observado, estimado e residuo em
         # 1/y, ln(y) etc., conforme a transformacao do preco).
         "observado_transformado": float(yt[i]),
         "estimado_transformado": float(yt[i] - ajuste["residuo"][i]),
@@ -1568,7 +1568,7 @@ def analisar_csv(texto: str, escolha: str = "",
                 faixa_normal[0] <= observado <= faixa_normal[1]),
         })
     # --- Saidas classicas de fundamentacao (conferencia com o
-    # relatorio SisDEA completo, Pelli Sistemas, em 23/12/2026):
+    # relatorio de referencia de avaliacao em 23/12/2026):
     # descritivas, ANOVA, micronumerosidade dicotomica, fronteira
     # amostral, elasticidade no ponto medio e tabela da amostra.
     descritivas = []
@@ -1622,7 +1622,7 @@ def analisar_csv(texto: str, escolha: str = "",
     # estimativa principal continua no ponto do avaliando; o
     # valor de fronteira (variaveis truncadas nos limites da
     # amostra) e apresentado a parte porque e ele que o
-    # relatorio SisDEA mostra como estimativa quando ha
+    # relatorio de referencia mostra como estimativa quando ha
     # extrapolacao (conferido no avaliando 1 do exemplo dele:
     # area 350 truncada em 360, valor e IC80 da fronteira).
     fronteira = np.minimum(np.maximum(avaliando, x.min(axis=0)),
@@ -1664,7 +1664,7 @@ def analisar_csv(texto: str, escolha: str = "",
     # Elasticidade no ponto medio (medias amostrais) e curvas da
     # estimativa variando uma variavel de cada vez, demais nas
     # medias: leitura de coerencia do modelo (Grau III), como os
-    # graficos de elasticidade do relatorio SisDEA.
+    # graficos de elasticidade do relatorio de referencia.
     ponto_medio = x.mean(axis=0)
     valor_ponto_medio = estimar(
         ajuste, ponto_medio, melhor["tipo_y"],
