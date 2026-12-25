@@ -171,7 +171,7 @@
   </ul>
 </section>
 </main>
-<footer><div class="interno"><p>RegLin — ferramenta de apoio ao cálculo. O laudo é humano.</p></div></footer>
+<footer><div class="interno"><p>RegLin — ferramenta de apoio ao cálculo. O laudo é humano.</p></div> Contagem agregada de visitas, sem cookies.</footer>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
 <script>
 const statusEl = document.getElementById('status');
@@ -456,7 +456,8 @@ function baixarRelatorio(formato) {
       '<title>Relatório de regressão linear</title><style>' +
       'body{font:12pt/1.5 Georgia,serif;margin:2cm;color:#111}' +
       'pre{white-space:pre-wrap;font:inherit}</style></head><body><pre>' +
-      esc(texto) + '</pre></body></html>');
+      esc(texto) + '</pre><script data-goatcounter="https://rafaeljsm.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body></html>');
     janela.document.close(); janela.focus(); janela.print();
     return;
   }
