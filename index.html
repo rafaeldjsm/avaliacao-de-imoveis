@@ -14,6 +14,9 @@
          background:var(--fundo); color:var(--texto); line-height:1.55; }
   header { background-color:var(--destaque); background-image:linear-gradient(rgba(20,83,45,.45),rgba(20,83,45,.60)),url("https://rafaeldjsm.github.io/img/fundo-cabecalho.webp"); background-size:cover; background-position:center; color:#fff; padding:2.2rem 1rem 1.8rem; }
   header .interno, main, footer .interno { max-width:880px; margin:0 auto; }
+  header nav.indice { display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1.3rem; font-size:.95rem; }
+  header nav.indice a { color:#fff; text-decoration:none; font-weight:600; opacity:.92; }
+  header nav.indice a:hover { text-decoration:underline; opacity:1; }
   header h1 { margin:0 0 .3rem; font-size:2.1rem; }
   header p { margin:.2rem 0; opacity:.92; }
   main { padding:1.2rem 1rem 2.5rem; }
@@ -58,6 +61,7 @@
 </head>
 <body>
 <header><div class="interno">
+  <nav class="indice" aria-label="Índice do site"><a href="https://rafaeldjsm.github.io/">Início</a><a href="https://rafaeldjsm.github.io/ferramentas.html">Ferramentas</a><a href="https://rafaeldjsm.github.io/notas/index.html">Notas técnicas</a><a href="https://rafaeldjsm.github.io/leituras.html">Leituras recomendadas</a><a href="https://rafaeldjsm.github.io/livros-gratuitos.html">Livros gratuitos</a></nav>
   <h1>RegLin</h1>
   <p>Avaliação de imóveis por regressão linear múltipla, em conformidade com a NBR 14653 (partes 1 e 2).</p>
   <p>Ferramenta aberta, criada a partir de scripts que usei em avaliações reais.</p>
