@@ -456,8 +456,7 @@ function baixarRelatorio(formato) {
       '<title>Relatório de regressão linear</title><style>' +
       'body{font:12pt/1.5 Georgia,serif;margin:2cm;color:#111}' +
       'pre{white-space:pre-wrap;font:inherit}</style></head><body><pre>' +
-      esc(texto) + '</pre><script data-goatcounter="https://rafaeljsm.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
-</body></html>');
+      esc(texto) + '</pre></body></html>');
     janela.document.close(); janela.focus(); janela.print();
     return;
   }
@@ -682,5 +681,6 @@ function mostrar(r, rolar = true) {
   if (rolar) document.getElementById('resultados').scrollIntoView({behavior:'smooth'});
 }
 </script>
+<script data-goatcounter="https://rafaeljsm.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
