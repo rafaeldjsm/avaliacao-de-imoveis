@@ -153,6 +153,19 @@ com a codificação justificada no laudo.
   declaração no resultado, na análise para o laudo e no
   relatório é transparência estatística, não exigência literal
   da norma.
+- **Alerta de sinal de coeficiente:** o avaliador pode declarar,
+  por variável, se espera que a dependente suba ou desça quando a
+  variável aumenta. A conferência é pelo efeito marginal no
+  avaliando, não pelo sinal cru do coeficiente, porque
+  transformação decrescente (1/x, 1/√x) inverte o sinal do
+  coeficiente em relação ao efeito no preço. Sinal
+  contraintuitivo significante gera alerta forte; não
+  significante, alerta fraco. O alerta não bloqueia a
+  modelagem, não muda a seleção por R², a estimativa nem o IC
+  de 80%; hipóteses, estados e justificativa opcional entram na
+  análise para o laudo e no relatório. Ao trocar a dependente
+  entre valor total e unitário, as declarações devem ser
+  revistas: a área tende a elevar o total e reduzir o unitário.
 - **Bootstrap:** 2.000 reamostras de pares, semente fixa, com
   mediana, quartis, IC de 80% e 95%, distribuição do R² da
   estimativa e dos coeficientes.

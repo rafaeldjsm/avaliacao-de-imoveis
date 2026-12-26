@@ -39,6 +39,12 @@
   .valor { font-size:1.7rem; font-weight:bold; color:var(--destaque); }
   .trava { border:2px solid #b3261e; border-radius:8px; padding:.8rem 1rem; margin:1rem 0; }
   .trava h3 { color:#b3261e; margin:.1rem 0 .4rem; }
+  .alerta-sinal { border-radius:8px; padding:.8rem 1rem; margin:1rem 0; }
+  .alerta-sinal.forte { border:2px solid #b3261e; background:#fef2f2; }
+  .alerta-sinal.fraco { border:2px solid #d97706; background:#fffbeb; }
+  .alerta-sinal.coerente { border:1px solid #86efac; background:#f0fdf4; }
+  .alerta-sinal h3 { margin:.1rem 0 .4rem; }
+  .hipoteses-sinal { display:flex; gap:1rem; flex-wrap:wrap; margin:.5rem 0; }
   .grade { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:.8rem; }
   .mini { border:1px solid var(--borda); border-radius:8px; padding:.7rem .9rem; }
   .mini h3 { margin:.1rem 0 .4rem; font-size:1rem; color:var(--destaque); }
@@ -83,7 +89,8 @@
     <li>verifica a micronumerosidade usual da norma, n ≥ 3(k+1), e a das variáveis dicotômicas (mínimo de 3 dados de mesma característica); apresenta estatísticas descritivas, análise da variância (ANOVA) e a tabela dos dados utilizados;</li>
     <li>estima o valor do avaliando sempre com o <strong>intervalo de confiança de 80%</strong> da estimativa (mínimo, máximo e amplitude percentual), como pede a fundamentação da NBR 14653-2, além do intervalo de predição de 95%, do campo de arbítrio de ±15% e do intervalo percentil por bootstrap (2.000 reamostras, semente fixa, reproduzível). O IC de 80% é o da média estimada no ponto do avaliando, sem o termo de uma observação nova; por isso é mais estreito que o intervalo de predição;</li>
     <li>declara o estimador de tendência central adotado: com a dependente transformada, a retransformação direta entrega a <strong>mediana condicional</strong>; sem transformação, sob resíduos simétricos, média e mediana coincidem. A NBR 14653-2 fala em estimativa de tendência central sem escolher entre média, mediana e moda, então a declaração é transparência estatística, não exigência literal da norma;</li>
-    <li><strong>sinaliza</strong> dados para saneamento, com o motivo. Nada é excluído automaticamente: a decisão, registrada, é do avaliador.</li>
+    <li><strong>sinaliza</strong> dados para saneamento, com o motivo. Nada é excluído automaticamente: a decisão, registrada, é do avaliador;</li>
+    <li>confere, quando você declara a hipótese, se o <strong>sinal de cada variável</strong> é coerente com o esperado: a comparação é pelo <strong>efeito marginal no avaliando</strong>, não pelo sinal cru do coeficiente, porque transformação decrescente (1/x, 1/√x) inverte o sinal do coeficiente em relação ao efeito no preço. Sinal contraintuitivo significante gera alerta forte; não significante, alerta fraco. O alerta <strong>não bloqueia</strong> a modelagem, não muda a seleção por R² nem a estimativa.</li>
   </ul>
 </section>
 <section class="aviso">
@@ -127,6 +134,14 @@
     <label><input type="checkbox" id="desativar-trava"> Desativar a trava qualitativa nesta rodada</label></p>
   <p><label><strong>Dados retirados no saneamento</strong> (identificadores separados por vírgula; decisão registrada do avaliador, nada é retirado automaticamente):
     <input type="text" id="excluir" placeholder="ex.: 3, 7" style="width:12rem"></label></p>
+  <p><strong>Hipóteses de sinal (opcional):</strong> para cada variável, declare o que você espera que aconteça com a dependente quando a variável, como codificada, aumenta. Sem declaração, nenhum alerta é emitido. <strong>Ao trocar a dependente entre valor total e valor unitário, revise as declarações</strong>: a área tende a elevar o valor total e reduzir o unitário, e a ferramenta não inverte declaração nenhuma sozinha.</p>
+  <div id="hipoteses-sinal" class="hipoteses-sinal"><span class="legenda">Carregue os dados para declarar as hipóteses por variável.</span></div>
+  <p><label><strong>Justificativa da divergência de sinal</strong> (opcional, registrada no relatório):
+    <input type="text" id="justificativa-sinal" placeholder="ex.: sinal mantido pela coerência com a amostra" style="width:24rem;max-width:100%"></label></p>
+  <p>
+    <button id="demo-total" class="secundario">Demonstração do alerta: valor total</button>
+    <button id="demo-unitario" class="secundario">Demonstração do alerta: valor unitário</button>
+  </p>
   <p>
     <button id="exemplo" class="secundario">Usar exemplo sintético</button>
     <button id="exemplo-ibape" class="secundario">Usar exemplo do artigo IBAPE-GO</button>
@@ -181,7 +196,7 @@ async function iniciar() {
   try {
     pyodide = await loadPyodide();
     await pyodide.loadPackage(['numpy', 'scipy']);
-    const fonte = await (await fetch('reglin_core.py?v=20261224-3')).text();
+    const fonte = await (await fetch('reglin_core.py?v=20261226-1')).text();
     pyodide.runPython(fonte);
     statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
   } catch (e) {
@@ -191,27 +206,87 @@ async function iniciar() {
 iniciar();
 document.getElementById('arquivo').addEventListener('change', async (ev) => {
   const arquivo = ev.target.files[0];
-  if (arquivo) csvEl.value = await arquivo.text();
+  if (arquivo) { csvEl.value = await arquivo.text(); desenharHipoteses(); }
 });
 document.getElementById('exemplo').addEventListener('click', () => {
   if (!pyodide) return;
   csvEl.value = pyodide.runPython('exemplo_csv()');
+  desenharHipoteses();
   statusEl.textContent = 'Exemplo sintético carregado (40 dados fictícios + avaliando). Clique em Calcular.';
 });
 document.getElementById('exemplo-ibape').addEventListener('click', async () => {
   try {
     csvEl.value = await (await fetch('exemplo_ibape.csv')).text();
+    desenharHipoteses();
     statusEl.textContent = 'Exemplo do artigo IBAPE-GO carregado (15 dados publicados, anonimizados, + avaliando). Clique em Calcular.';
   } catch (e) { statusEl.textContent = 'Não foi possível carregar o exemplo IBAPE: ' + e; }
 });
 const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl = v => Number(v).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 const num = (v, casas=4) => Number(v).toLocaleString('pt-BR', {minimumFractionDigits:casas, maximumFractionDigits:casas});
+const expectativasGuardadas = {};
+function variaveisDoCsv() {
+  const linha = csvEl.value.split(/\r?\n/).find(l => l.trim());
+  if (!linha) return [];
+  const sep = linha.includes(';') ? ';' : ',';
+  const cab = linha.split(sep).map(v => v.trim().replace(/^"|"$/g, ''));
+  const ids = new Set(['dado','dados','id','registro','n','nº','no','num','numero','número','#','item','amostra','elemento']);
+  const semId = ids.has((cab[0] || '').toLowerCase()) ? cab.slice(1) : cab;
+  return semId.slice(1).filter(Boolean);
+}
+function desenharHipoteses() {
+  const caixa = document.getElementById('hipoteses-sinal');
+  const variaveis = variaveisDoCsv();
+  if (!variaveis.length) {
+    caixa.innerHTML = '<span class="legenda">Carregue os dados para declarar as hipóteses por variável.</span>';
+    return;
+  }
+  caixa.innerHTML = variaveis.map(nome => {
+    const atual = expectativasGuardadas[nome] || 'sem expectativa';
+    const opcao = v => `<option value="${v}"${v === atual ? ' selected' : ''}>${v}</option>`;
+    return `<label>${esc(nome)}: <select class="expectativa-sinal" data-variavel="${esc(nome)}">${opcao('sem expectativa')}${opcao('sobe')}${opcao('desce')}</select></label>`;
+  }).join('');
+  caixa.querySelectorAll('.expectativa-sinal').forEach(sel =>
+    sel.addEventListener('change', () => { expectativasGuardadas[sel.dataset.variavel] = sel.value; }));
+}
+csvEl.addEventListener('input', desenharHipoteses);
+function expectativasAtuais() {
+  const saida = {};
+  document.querySelectorAll('.expectativa-sinal').forEach(sel => {
+    expectativasGuardadas[sel.dataset.variavel] = sel.value;
+    if (sel.value !== 'sem expectativa') saida[sel.dataset.variavel] = sel.value;
+  });
+  return saida;
+}
+function demonstracaoSinal(unitario) {
+  if (!pyodide) { statusEl.textContent = 'Ambiente ainda carregando...'; return; }
+  let texto = pyodide.runPython('exemplo_csv()');
+  if (unitario) {
+    const linhas = texto.split('\n');
+    linhas[0] = linhas[0].replace('preco', 'unitario');
+    texto = linhas.map((l, i) => {
+      if (!i) return l;
+      const p = l.split(',');
+      if (p[1]) p[1] = String(Number(p[1]) / Number(p[2]));
+      return p.join(',');
+    }).join('\n');
+  }
+  csvEl.value = texto;
+  Object.assign(expectativasGuardadas,
+    {area: 'sobe', idade: 'desce', padrao: 'sobe', distancia: 'desce'});
+  desenharHipoteses();
+  statusEl.textContent = unitario
+    ? 'Demonstração no valor unitário, mantida a hipótese da área do valor total (sobe): o alerta deve disparar para a área. Depois, troque a hipótese da área para desce e recalcule.'
+    : 'Demonstração no valor total, com as hipóteses declaradas: nenhum alerta deve disparar.';
+  document.getElementById('calcular').click();
+}
+document.getElementById('demo-total').addEventListener('click', () => demonstracaoSinal(false));
+document.getElementById('demo-unitario').addEventListener('click', () => demonstracaoSinal(true));
 function opcoesAtuais() {
   const tipos = [...document.querySelectorAll('.tipo-transf:checked')].map(c => c.value);
   const excluir = document.getElementById('excluir').value.split(',')
     .map(v => v.trim()).filter(Boolean);
-  return JSON.stringify({tipos, excluir, desativar_trava_qualitativa: document.getElementById('desativar-trava').checked, enquadramento: {
+  return JSON.stringify({tipos, excluir, expectativas_sinal: expectativasAtuais(), justificativa_sinal: document.getElementById('justificativa-sinal').value, desativar_trava_qualitativa: document.getElementById('desativar-trava').checked, enquadramento: {
     item1: Number(document.getElementById('enq-item1').value),
     item3: Number(document.getElementById('enq-item3').value)}});
 }
@@ -482,6 +557,21 @@ function painelTrava(r) {
     <ul>${itens}</ul>
     <p>Caminhos: ampliar a amostra com dados da característica que falta, retirar a variável do modelo com justificativa, ou, se a variável for quantitativa discreta (quartos, vagas) e não dicotômica/código alocado, desativar a trava nas opções acima e recalcular.</p></div>`;
 }
+function painelAlertasSinal(r) {
+  const declarados = (r.alertas_sinal || []).filter(a => a.sinal_esperado !== 0);
+  if (!declarados.length) return '';
+  const fortes = declarados.filter(a => a.nivel_alerta === 'forte');
+  const fracos = declarados.filter(a => a.nivel_alerta === 'fraco');
+  const classe = fortes.length ? 'forte' : (fracos.length ? 'fraco' : 'coerente');
+  const titulo = fortes.length ? 'Alerta de sinal de coeficiente'
+    : (fracos.length ? 'Alerta fraco de sinal de coeficiente'
+    : 'Sinais coerentes com as hipóteses declaradas');
+  const itens = declarados.map(a =>
+    `<li>${esc(a.mensagem)}<br><small>Coeficiente ${num(a.coeficiente, 6)} em ${esc(a.transformacao)}; efeito marginal no avaliando ${a.efeito_marginal === null ? 'indefinido no ponto (derivada da transformação)' : num(a.efeito_marginal, 4)}; elasticidade ${a.elasticidade === null ? '—' : num(a.elasticidade, 3)}; p-valor ${num(a.p_valor * 100, 2)}%.</small></li>`).join('');
+  return `<div class="alerta-sinal ${classe}"><h3>${titulo}</h3>
+    <p>Leitura pelo efeito marginal no avaliando, não pelo sinal cru do coeficiente. O alerta não bloqueia a modelagem, não muda a seleção por R² nem a estimativa e o IC de 80%.</p>
+    <ul>${itens}</ul></div>`;
+}
 function mostrar(r, rolar = true) {
   ultimoResultado = r;
   if (r.modelo_inservivel && !r.modelo) {
@@ -515,6 +605,7 @@ function mostrar(r, rolar = true) {
       <td>${num(m.amplitude_ic80 * 100,2)}%</td>
       <td>${m.nota_combinada}</td>
       <td>${m.atende_criterios_notebook ? 'sim' : 'não'}</td>
+      ${(r.alertas_sinal || []).some(a => a.sinal_esperado !== 0) ? `<td>${m.sinais_incoerentes === null || m.sinais_incoerentes === undefined ? '—' : m.sinais_incoerentes + ' (' + m.sinais_incoerentes_significantes + ' significante(s))'}</td>` : ''}
       <td>${r.modelo_inservivel ? '—' : brl(m.valor_estimado)}</td>
       <td><button class="modelo" onclick='escolherModelo(${JSON.stringify(m.tipo_y)}, ${JSON.stringify(m.tipos_x)})'>Usar</button></td></tr>`;
   }).join('');
@@ -602,10 +693,11 @@ function mostrar(r, rolar = true) {
     <h3>Modelos com maior R²: escolha do avaliador</h3>
     <p>União dos top 10 do notebook: <strong>R² da estimativa</strong>, <strong>R² da regressão</strong>, <strong>nota combinada</strong> (postos de significância + R² + amplitude), <strong>melhor significância</strong> e <strong>menor amplitude do IC de 80%</strong>, ordenada pelo R² da estimativa. ${r.modelos_que_atendem_criterios} modelos atendem aos limites padrão do notebook (R² da estimativa ≥ 0,60, pior significância ≤ 10%, amplitude ≤ 30%). Em avaliação não se usa PRESS como critério, inclusive pelo tamanho da amostra. Clique em <strong>Usar</strong> para recalcular diagnósticos, gráficos, intervalo, arbítrio e bootstrap no modelo escolhido.</p>
     <div class="rolagem"><table>
-      <tr><th>Transformações</th><th>R² estimativa</th><th>R² regressão</th><th>Pior significância</th><th>Amplitude IC 80%</th><th>Nota combinada</th><th>Atende critérios</th><th>Valor estimado</th><th></th></tr>
+      <tr><th>Transformações</th><th>R² estimativa</th><th>R² regressão</th><th>Pior significância</th><th>Amplitude IC 80%</th><th>Nota combinada</th><th>Atende critérios</th>${(r.alertas_sinal || []).some(a => a.sinal_esperado !== 0) ? '<th>Sinais incoerentes</th>' : ''}<th>Valor estimado</th><th></th></tr>
       ${linhasTabela}</table></div>
     <p><strong>Modelo em uso</strong> (${r.criterio_padrao ? 'padrão inicial: maior R² da estimativa' : 'escolhido pelo avaliador'}): ${r.nome_y} em <strong>${r.modelo.tipo_y}</strong>; ${transformacoes}. R² da estimativa: <strong>${num(r.modelo.r2_estimativa)}</strong>; R² da regressão: <strong>${num(r.modelo.r2_regressao)}</strong>; R² ajustado: ${num(r.modelo.r2_ajustado)}; R da estimativa (real × estimado): ${num(r.r_estimativa)}; R da regressão: ${num(r.r_regressao)}; R da estimativa pela raiz do R²: ${num(r.r_estimativa_raiz_r2)}; ${r.graus_liberdade_erro} graus de liberdade do erro.</p>
     <p><strong>Equação da estimativa:</strong> <code>${esc(r.equacao)}</code></p>
+    ${painelAlertasSinal(r)}
     ${r.modelo_linear_basico ? `<p class="legenda">Modelo linear básico sem transformação (análise inicial do notebook): R² ${num(r.modelo_linear_basico.r2_regressao)}, pior significância ${num(r.modelo_linear_basico.pior_significancia*100,2)}%, valor ${r.modelo_inservivel ? '— (estimativa travada)' : brl(r.modelo_linear_basico.valor_estimado)}, IC de 80% de ${brl(r.modelo_linear_basico.ic80_inferior)} a ${brl(r.modelo_linear_basico.ic80_superior)} (amplitude ${num(r.modelo_linear_basico.ic80_amplitude_percentual,2)}%).</p>` : ''}
     ${r.modelo_inservivel ? '<p class="valor">Estimativa travada</p>' : `<p class="valor">${brl(e.valor_estimado)}</p>`}
     ${r.modelo_inservivel ? '' : `<p class="legenda">${esc(r.declaracao_estimador || '')}</p>`}

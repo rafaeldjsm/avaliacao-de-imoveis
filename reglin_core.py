@@ -789,6 +789,144 @@ def elasticidades(avaliando, nomes_x, tipo_y, tipos_x, beta, valor):
     return saida
 
 
+def _sinal_derivada_transformacao(tipo: str, v: float) -> int:
+    """Sinal de d(transformada)/d(original), mesmo onde a
+    derivada explode (1/√x em zero) ou zera (x² em zero)."""
+    if tipo in ("identidade", "raiz", "log"):
+        return 1
+    if tipo in ("inversa", "inversa raiz", "inversa quadrada"):
+        return -1
+    if tipo == "quadrada":
+        return (v > 0) - (v < 0)
+    raise ValueError(tipo)
+
+
+def _sinal_derivada_inversa(tipo: str, vt: float) -> int:
+    """Sinal de d(original)/d(transformada) no ponto ajustado."""
+    if tipo in ("identidade", "log", "quadrada", "inversa quadrada"):
+        return 1
+    if tipo in ("inversa", "inversa raiz"):
+        return -1
+    if tipo == "raiz":
+        return (vt > 0) - (vt < 0)
+    raise ValueError(tipo)
+
+
+# Expectativas de sinal declaradas pelo avaliador, por variável:
+# o que ele espera que aconteça com a dependente quando a
+# variável, como codificada, aumenta. "sem expectativa" (ou
+# ausência) não gera leitura nenhuma.
+EXPECTATIVAS_SINAL = {
+    "sobe": 1, "positivo": 1, "+": 1, 1: 1,
+    "desce": -1, "negativo": -1, "-": -1, -1: -1,
+    "sem expectativa": 0, "": 0, 0: 0, None: 0,
+}
+LIMITE_SIGNIFICANCIA_SINAL = 0.10
+
+
+def alertas_sinal_coeficiente(avaliando, nomes_x, nome_y, tipo_y,
+                              tipos_x, ajuste, valor,
+                              expectativas=None):
+    """Coerência do sinal de cada variável com a hipótese declarada.
+
+    A comparação é pelo efeito marginal no avaliando,
+    dy/dx pela regra da cadeia das transformações, nunca pelo
+    sinal cru do coeficiente: com 1/x ou 1/√x na variável (ou
+    na dependente), o sinal do beta é o contrário do efeito no
+    preço. O sinal do efeito é montado pelos sinais das
+    derivadas, para continuar definido onde a derivada explode
+    (1/√x com avaliando em zero, dicotômica) ou zera.
+
+    Estados: coerente; incoerente significante (p-valor do
+    regressor até 10%, teto usual de fundamentação), alerta
+    forte; incoerente não significante, alerta fraco, porque
+    o sinal pode ser ruído; sem expectativa declarada, sem
+    leitura. Nada aqui bloqueia a modelagem, altera a seleção
+    por R² ou a estimativa: é sinalização para o avaliador
+    conferir a hipótese sobre o comportamento da variável
+    (Anexo A, A.1.4) antes de adotar o modelo. Ao trocar a
+    dependente entre valor total e unitário, as expectativas
+    precisam ser revistas pelo avaliador: área tende a elevar
+    o total e reduzir o unitário, e a ferramenta não inverte
+    declaração nenhuma sozinha.
+    """
+    expectativas = expectativas or {}
+    elast = elasticidades(avaliando, nomes_x, tipo_y, tipos_x,
+                          ajuste["beta"], valor)
+    x0t = desenho(avaliando.reshape(1, -1), tipos_x)[0]
+    media_t = float(x0t @ ajuste["beta"])
+    sinal_y = _sinal_derivada_inversa(tipo_y, media_t)
+    saida = []
+    for j, nome in enumerate(nomes_x):
+        bruto = expectativas.get(nome, "sem expectativa")
+        esperado = EXPECTATIVAS_SINAL.get(
+            bruto.strip().lower() if isinstance(bruto, str)
+            else bruto, 0)
+        beta = float(ajuste["beta"][j + 1])
+        sinal_beta = (beta > 0) - (beta < 0)
+        sinal_efeito = (sinal_beta * sinal_y
+                        * _sinal_derivada_transformacao(
+                            tipos_x[j], float(avaliando[j])))
+        p_valor = float(ajuste["p"][j + 1])
+        significante = p_valor <= LIMITE_SIGNIFICANCIA_SINAL
+        rotulo_esperado = {1: "sobe", -1: "desce",
+                           0: "sem expectativa"}[esperado]
+        rotulo_observado = {1: "positivo", -1: "negativo",
+                            0: "nulo"}[sinal_efeito]
+        if esperado == 0:
+            estado, nivel = "sem_expectativa", "nenhum"
+            mensagem = (f"{nome}: sem expectativa declarada; "
+                        f"efeito marginal no avaliando "
+                        f"{rotulo_observado}.")
+        elif sinal_efeito == esperado:
+            estado, nivel = "coerente", "nenhum"
+            mensagem = (f"{nome}: coerente com a hipótese "
+                        f"(esperado: {nome_y} {rotulo_esperado} "
+                        f"quando {nome} aumenta; efeito marginal "
+                        f"no avaliando {rotulo_observado}).")
+        elif significante:
+            estado, nivel = "incoerente_significante", "forte"
+            mensagem = (
+                f"Alerta de sinal: {nome} — esperado que o "
+                f"aumento de {nome} faça {nome_y} "
+                f"{rotulo_esperado}, mas o efeito marginal no "
+                f"avaliando é {rotulo_observado} e o regressor "
+                f"é significante (p = {_fmt_percentual(100 * p_valor)}). "
+                "Sinal contraintuitivo: confira a hipótese "
+                "sobre o comportamento da variável, a "
+                "codificação e a multicolinearidade antes de "
+                "adotar o modelo. O alerta não bloqueia a "
+                "modelagem nem altera a estimativa.")
+        else:
+            estado, nivel = "incoerente_nao_significante", "fraco"
+            mensagem = (
+                f"Alerta fraco de sinal: {nome} — esperado que "
+                f"o aumento de {nome} faça {nome_y} "
+                f"{rotulo_esperado}, mas o efeito marginal no "
+                f"avaliando é {rotulo_observado}; o regressor "
+                f"não é significante a 10% (p = "
+                f"{_fmt_percentual(100 * p_valor)}), então o "
+                "sinal pode ser ruído. Confira a hipótese; o "
+                "alerta não bloqueia a modelagem.")
+        saida.append({
+            "variavel": nome,
+            "expectativa": rotulo_esperado,
+            "sinal_esperado": esperado,
+            "sinal_observado": rotulo_observado,
+            "coeficiente": beta,
+            "transformacao": tipos_x[j],
+            "efeito_marginal": elast[j]["derivada"],
+            "elasticidade": elast[j]["elasticidade"],
+            "p_valor": p_valor,
+            "significante_10": bool(significante),
+            "estado": estado,
+            "nivel_alerta": nivel,
+            "alerta": nivel != "nenhum",
+            "mensagem": mensagem,
+        })
+    return saida
+
+
 def boxcox_continuo(y, x, avaliando, nomes_x):
     """Box-Cox contínuo do notebook: melhor R² e menor amplitude.
 
@@ -1004,7 +1142,8 @@ def declaracao_estimador(tipo_y):
 
 
 def analise_textual(modelo, ajuste, estimativa, nomes_x,
-                    r_estimativa=None, n=None):
+                    r_estimativa=None, n=None, alertas_sinal=None,
+                    justificativa_sinal=""):
     """Bloco de texto da análise, pronto para colar no laudo.
 
     Segue a redação clássica dos softwares de avaliação: Ra² da
@@ -1055,6 +1194,32 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x,
         leitura_f = "com significância acima de 10%"
     lista_sig = "[" + ", ".join(
         _fmt_percentual(s) for s in significancias) + "]"
+    # Hipóteses de sinal declaradas pelo avaliador: só entram no
+    # texto quando alguma foi declarada, para o bloco clássico
+    # ficar intacto nas rodadas sem declaração.
+    declarados = [a for a in (alertas_sinal or [])
+                  if a["sinal_esperado"] != 0]
+    bloco_sinal = []
+    if declarados:
+        bloco_sinal = ["HIPÓTESES DE SINAL DOS COEFICIENTES"]
+        for a in declarados:
+            bloco_sinal.append(
+                f"{a['variavel']}: esperado {a['expectativa']}; "
+                f"efeito marginal no avaliando "
+                f"{a['sinal_observado']}; significância "
+                f"{_fmt_percentual(100 * a['p_valor'])}; "
+                f"{a['estado'].replace('_', ' ')}.")
+        incoerentes = [a for a in declarados if a["alerta"]]
+        if incoerentes:
+            bloco_sinal.append(
+                "Divergência de sinal registrada, sem bloqueio "
+                "da modelagem: "
+                + (justificativa_sinal.strip()
+                   or "sem justificativa registrada pelo "
+                      "avaliador nesta rodada."))
+        else:
+            bloco_sinal.append(
+                "Sinais coerentes com as hipóteses declaradas.")
     return "\n".join([
         "ANÁLISE DE DETERMINAÇÃO E CORRELAÇÃO",
         "O coeficiente de determinação da estimativa é "
@@ -1088,6 +1253,7 @@ def analise_textual(modelo, ajuste, estimativa, nomes_x,
         f"O valor de F de Fisher-Snedecor é F= {_fmt(ajuste['f'])} "
         f"{leitura_f}, Significância = "
         f"{_fmt_percentual(sig_f, casas=4)}",
+        *bloco_sinal,
         "VALOR ESTIMADO E INTERVALO DE CONFIANÇA DE 80%",
         "O valor estimado do imóvel pelo modelo é "
         f"{_fmt_reais(estimativa['valor_estimado'])}",
@@ -1381,6 +1547,29 @@ def relatorio_texto(r):
         f"{_fmt_percentual(enq['amplitude_ic80_percentual'])}).",
         "Os itens 1 e 3 são declarados pelo avaliador; os demais são "
         "calculados pela ferramenta.",
+    ]
+    declarados_sinal = [a for a in r.get("alertas_sinal", [])
+                        if a["sinal_esperado"] != 0]
+    if declarados_sinal:
+        linhas += ["", "HIPÓTESES DE SINAL DOS COEFICIENTES "
+                   "(efeito marginal no avaliando, não o sinal "
+                   "cru do coeficiente)"]
+        for a in declarados_sinal:
+            linhas.append(
+                f"{a['variavel']}: esperado {a['expectativa']}; "
+                f"efeito marginal {a['sinal_observado']}; "
+                f"coeficiente {_fmt(a['coeficiente'], 6)} em "
+                f"{a['transformacao']}; significância "
+                f"{_fmt_percentual(100 * a['p_valor'])}; "
+                f"{a['estado'].replace('_', ' ')}.")
+        if any(a["alerta"] for a in declarados_sinal):
+            linhas.append(
+                "Divergência de sinal registrada, sem bloqueio "
+                "da modelagem nem alteração da estimativa: "
+                + ((r.get("justificativa_sinal") or "").strip()
+                   or "sem justificativa registrada pelo "
+                      "avaliador nesta rodada."))
+    linhas += [
         "",
         "COEFICIENTES",
     ]
@@ -1559,6 +1748,36 @@ def analisar_csv(texto: str, escolha: str = "",
     ajuste = ajustar(y, x, melhor["tipo_y"], melhor["tipos_x"])
     estimativa = estimar(ajuste, avaliando, melhor["tipo_y"],
                          melhor["tipos_x"])
+    # Alerta de sinal: leitura posterior ao ajuste, sem tocar
+    # na busca, na seleção por R² nem na estimativa. Expectativas
+    # vêm declaradas pelo avaliador em opcoes; sem declaração,
+    # nenhum alerta é emitido.
+    expectativas_sinal = op.get("expectativas_sinal") or {}
+    justificativa_sinal = str(op.get("justificativa_sinal") or "")
+    alertas_sinal = alertas_sinal_coeficiente(
+        avaliando, nomes_x, nome_y, melhor["tipo_y"],
+        melhor["tipos_x"], ajuste, estimativa["valor_estimado"],
+        expectativas_sinal)
+    if any(a["sinal_esperado"] != 0 for a in alertas_sinal):
+        # Contagem de sinais incoerentes em cada modelo da
+        # tabela, para a escolha discricionária enxergar o
+        # custo de coerência sem mudar critério nenhum.
+        for item in tabela:
+            try:
+                ajuste_item = ajustar(y, x, item["tipo_y"],
+                                      item["tipos_x"])
+                alertas_item = alertas_sinal_coeficiente(
+                    avaliando, nomes_x, nome_y, item["tipo_y"],
+                    item["tipos_x"], ajuste_item,
+                    item["valor_estimado"], expectativas_sinal)
+                item["sinais_incoerentes"] = sum(
+                    a["alerta"] for a in alertas_item)
+                item["sinais_incoerentes_significantes"] = sum(
+                    a["estado"] == "incoerente_significante"
+                    for a in alertas_item)
+            except Exception:
+                item["sinais_incoerentes"] = None
+                item["sinais_incoerentes_significantes"] = None
     boot = bootstrap(y, x, avaliando, melhor["tipo_y"],
                      melhor["tipos_x"], nomes_x)
     n, k = x.shape
@@ -1894,8 +2113,11 @@ def analisar_csv(texto: str, escolha: str = "",
         "estimativa": estimativa,
         "declaracao_estimador": declaracao_estimador(
             melhor["tipo_y"]),
+        "alertas_sinal": alertas_sinal,
+        "justificativa_sinal": justificativa_sinal,
         "analise_textual": analise_textual(
-            melhor, ajuste, estimativa, nomes_x, r_estimativa, n),
+            melhor, ajuste, estimativa, nomes_x, r_estimativa, n,
+            alertas_sinal, justificativa_sinal),
         "modelo_inservivel": bool(trava),
         "trava_qualitativa": trava,
         "trava_desativada": trava_desativada,
