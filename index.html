@@ -25,10 +25,16 @@
   h2 { margin:.2rem 0 .7rem; font-size:1.25rem; color:var(--destaque); }
   .aviso { background:var(--alerta-fundo); border-color:#fed7aa; color:var(--alerta); }
   .privacidade { border-left:5px solid var(--destaque2); }
-  button { font:inherit; cursor:pointer; border-radius:8px;
+  button, .botao { font:inherit; cursor:pointer; border-radius:8px;
            border:1px solid var(--destaque); padding:.55rem 1.1rem;
            background:var(--destaque2); color:#fff; }
-  button.secundario { background:#fff; color:var(--destaque); }
+  button.secundario, .botao.secundario { background:#fff; color:var(--destaque); }
+  .botao { display:inline-block; text-decoration:none; }
+  .botoes { display:flex; gap:.7rem; flex-wrap:wrap; margin-top:1rem; }
+  .diferenciais { margin:.6rem 0; padding-left:1.2rem; }
+  .diferenciais li { margin:.3rem 0; }
+  details { margin:.7rem 0; }
+  summary { cursor:pointer; font-weight:bold; color:var(--destaque); }
   button:disabled { opacity:.55; cursor:wait; }
   textarea { width:100%; min-height:150px; font-family:ui-monospace,monospace;
              font-size:.82rem; padding:.6rem; border:1px solid var(--borda);
@@ -74,6 +80,35 @@
 </div></header>
 <main>
 <section class="privacidade">
+  <h2>Para quem avalia imóveis</h2>
+  <p>A RegLin é uma ferramenta de avaliação de imóveis por regressão linear múltipla, nos princípios da NBR 14653-2, feita para o avaliador que quer conferir o modelo, e não apenas receber um número. Você entra com a amostra de mercado e as características do avaliando; a ferramenta testa as transformações, ordena os melhores modelos e entrega estimativa com intervalo de confiança de 80%, diagnósticos e enquadramento.</p>
+  <ul class="diferenciais">
+    <li><strong>Gratuita e de código aberto</strong> (licença MIT): o método pode ser lido, conferido e reutilizado.</li>
+    <li><strong>Os dados não saem do seu navegador:</strong> o cálculo roda na sua máquina e nenhum dado de mercado ou do laudo é enviado a servidor algum.</li>
+    <li><strong>A escolha do modelo é sua:</strong> a ferramenta apresenta os melhores modelos por R² da estimativa e da regressão, com os diagnósticos de cada um; quem decide, e registra a decisão, é o avaliador.</li>
+  </ul>
+  <div class="botoes">
+    <a class="botao" href="#dados">Usar a ferramenta</a>
+    <button type="button" class="secundario" onclick="document.getElementById('exemplo-ibape').click(); document.getElementById('dados').scrollIntoView({behavior:'smooth'});">Ver o exemplo de Goiânia</button>
+  </div>
+</section>
+<section>
+  <h2>Entrada e saída em três passos</h2>
+  <div class="grade">
+    <div class="mini"><h3>1. Você informa</h3><p>Cole ou envie a amostra de dados de mercado em CSV, com o avaliando na última linha e o preço vazio, como explicado na seção Dados.</p></div>
+    <div class="mini"><h3>2. A ferramenta calcula</h3><p>As 7 transformações são testadas para o preço e para cada variável, e os modelos são ordenados pelo R² da estimativa e pelo R² da regressão.</p></div>
+    <div class="mini"><h3>3. Você decide e recebe</h3><p>Escolhido o modelo, você recebe a estimativa com IC de 80%, campo de arbítrio, diagnósticos, gráficos, enquadramento nas Tabelas 1, 2 e 5 e o texto de análise para o laudo.</p></div>
+  </div>
+</section>
+<section id="exemplo-guiado">
+  <h2>Exemplo guiado: Goiânia-GO</h2>
+  <p>O exemplo usa os 15 dados publicados no meu artigo na revista técnica do IBAPE-GO, com o avaliando na última linha. Para rodar: clique em <strong>Ver o exemplo de Goiânia</strong>, aguarde o aviso de que o ambiente está pronto e clique em <strong>Calcular</strong>.</p>
+  <p>Resultado esperado, com as 7 transformações e o modelo inicial de maior R² da estimativa: <strong>R$ 1.967,28/m²</strong>, com IC de 80% de <strong>R$ 1.861,09 a R$ 2.082,83</strong>. O modelo do artigo continua na tabela de modelos e pode ser escolhido para comparação.</p>
+  <div class="botoes">
+    <button type="button" onclick="document.getElementById('exemplo-ibape').click(); document.getElementById('dados').scrollIntoView({behavior:'smooth'});">Carregar o exemplo</button>
+  </div>
+</section>
+<section class="privacidade">
   <h2>Seus dados não saem daqui</h2>
   <p>Todo o cálculo roda <strong>no seu navegador</strong> (Python via Pyodide, com numpy e scipy). Nenhum dado de mercado, do avaliando ou do laudo é enviado a servidor algum. Você pode até desligar a internet depois que a página carregar.</p>
 </section>
@@ -97,7 +132,7 @@
   <h2>Aviso importante</h2>
   <p>Esta ferramenta <strong>não substitui o juízo nem a responsabilidade técnica do avaliador</strong>. Grau de fundamentação, especificação das variáveis, vistoria, saneamento da amostra e justificativa do campo de arbítrio continuam sendo de quem assina o laudo. Confira sempre os diagnósticos e a coerência do modelo com o mercado antes de adotar qualquer valor.</p>
 </section>
-<section>
+<section id="dados">
   <h2>Dados</h2>
   <p><strong>Numeração dos dados:</strong> como é costume em avaliação, cada registro deve ter numeração própria, para você saber exatamente qual dado foi sinalizado ou retirado no saneamento (outliers e influenciantes), sem depender da posição da linha na planilha. Por isso o formato recomendado traz uma <strong>primeira coluna de identificação</strong> (cabeçalho <code>dado</code>, <code>id</code>, <code>registro</code>, <code>n</code> ou <code>#</code>, ou identificadores como <code>A1</code>, <code>A2</code>), seguida do preço (ou valor unitário) e das variáveis. O identificador é preservado tal como escrito e aparece nos dados sinalizados, na distância de Cook, nos resíduos e nos gráficos. Uma linha por dado de mercado e, na <strong>última linha, o avaliando, com o preço vazio</strong>:</p>
   <p><code>dado,preco,area,idade,padrao,distancia</code><br>
@@ -152,6 +187,33 @@
 <section id="resultados" hidden>
   <h2>Resultados</h2>
   <div id="saida"></div>
+</section>
+<section id="perguntas">
+  <h2>Perguntas frequentes e limites</h2>
+  <details>
+    <summary>Preciso instalar alguma coisa?</summary>
+    <p>Não. A ferramenta abre no navegador e carrega o ambiente Python na própria página. A primeira carga pode levar alguns segundos; depois disso, o cálculo roda na sua máquina.</p>
+  </details>
+  <details>
+    <summary>Meus dados vão para algum servidor?</summary>
+    <p>Não. Amostra, avaliando e resultado ficam no seu navegador. Depois que a página carrega, você pode até desligar a internet. A única contagem da página é agregada de visitas, sem cookies, e não carrega dado nenhum da avaliação.</p>
+  </details>
+  <details>
+    <summary>Quantas variáveis posso usar?</summary>
+    <p>Até 8 variáveis explicativas nesta versão, porque a busca testa as 7 transformações de cada uma. Acima de 16.807 combinações, a ferramenta amostra combinações de forma determinística e declara isso no resultado.</p>
+  </details>
+  <details>
+    <summary>O que a ferramenta ainda não faz?</summary>
+    <p>Ela trata do método comparativo por regressão linear múltipla em imóvel urbano. Ainda não faz tratamento por fatores, imóvel rural, empreendimento nem o laudo completo em PDF com capa, fotos e identificação. O texto de análise gerado é um bloco para o seu laudo, não o laudo inteiro.</p>
+  </details>
+  <details>
+    <summary>Quem responde pelo valor adotado?</summary>
+    <p>Você, que assina o laudo. A ferramenta apoia o cálculo e expõe os diagnósticos; vistoria, especificação das variáveis, saneamento da amostra, escolha do modelo, grau de fundamentação e justificativa do campo de arbítrio continuam sendo responsabilidade técnica do avaliador.</p>
+  </details>
+</section>
+<section id="retorno">
+  <h2>Conte o que faltou</h2>
+  <p>Se algo faltou, travou ou saiu diferente do esperado, abra um registro nas <a href="https://github.com/rafaeldjsm/avaliacao-de-imoveis/issues">issues do repositório</a> contando o que você tentou fazer e o que aconteceu. É esse retorno que decide o que eu construo em seguida.</p>
 </section>
 <section>
   <h2>Sobre e referências</h2>
