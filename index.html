@@ -95,7 +95,7 @@
 <section>
   <h2>Entrada e saída em três passos</h2>
   <div class="grade">
-    <div class="mini"><h3>1. Você informa</h3><p>Cole ou envie a amostra de dados de mercado em CSV, com o avaliando na última linha e o preço vazio, como explicado na seção Dados.</p></div>
+    <div class="mini"><h3>1. Você informa</h3><p>Cole ou envie a amostra de dados de mercado em CSV ou planilha .xlsx, com o avaliando na última linha e o preço vazio, como explicado na seção Dados.</p></div>
     <div class="mini"><h3>2. A ferramenta calcula</h3><p>As 7 transformações são testadas para o preço e para cada variável, e os modelos são ordenados pelo R² da estimativa e pelo R² da regressão.</p></div>
     <div class="mini"><h3>3. Você decide e recebe</h3><p>Escolhido o modelo, você recebe a estimativa com IC de 80%, campo de arbítrio, diagnósticos, gráficos, enquadramento nas Tabelas 1, 2 e 5 e o texto de análise para o laudo.</p></div>
   </div>
@@ -141,7 +141,20 @@
      <code>..., ..., ..., ..., ..., ...</code><br>
      <code>avaliando,,180,10,2,4.0</code> ← avaliando</p>
   <p>Também é aceito o formato <strong>sem coluna de identificação</strong> (primeira coluna é o preço, como em <code>preco,area,idade,padrao,distancia</code>); nesse caso os dados são numerados <strong>1..n na ordem de entrada</strong>, e o resultado declara que a numeração veio da ordem das linhas. Separador vírgula ou ponto e vírgula (com decimal em vírgula).</p>
-  <p><input type="file" id="arquivo" accept=".csv,text/csv,text/plain"></p>
+  <p><input type="file" id="arquivo" accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></p>
+  <div id="importacao-xlsx" hidden>
+    <p><strong>Importação da planilha .xlsx</strong> (lida no seu navegador, sem envio a servidor).
+    Confira a aba e o mapeamento das colunas; a numeração dos registros é preservada e
+    linhas inválidas são apontadas antes da análise.</p>
+    <p><label>Aba: <select id="xlsx-aba"></select></label>
+       <label>Identificação do registro: <select id="xlsx-col-id"></select></label>
+       <label>Preço: <select id="xlsx-col-preco"></select></label></p>
+    <p>Variáveis explicativas: <span id="xlsx-variaveis"></span></p>
+    <div id="xlsx-relatorio"></div>
+    <p><label><input type="checkbox" id="xlsx-excluir-invalidas">
+      Excluir as linhas inválidas listadas acima (decisão registrada do avaliador)</label></p>
+    <p><button type="button" id="xlsx-usar" class="secundario">Usar dados importados</button></p>
+  </div>
   <textarea id="csv" placeholder="Ou cole aqui o conteúdo do CSV..."></textarea>
   <p><strong>Transformações permitidas</strong> (como os checkboxes do notebook):
     <label><input type="checkbox" class="tipo-transf" value="inversa quadrada" checked> 1/x²</label>
@@ -250,6 +263,8 @@
 </main>
 <footer><div class="interno"><p>RegLin — ferramenta de apoio ao cálculo. O laudo é humano.</p></div></footer>
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="importacao_xlsx.js?v=20270101-1"></script>
 <script>
 const statusEl = document.getElementById('status');
 const csvEl = document.getElementById('csv');
@@ -260,15 +275,26 @@ async function iniciar() {
     await pyodide.loadPackage(['numpy', 'scipy']);
     const fonte = await (await fetch('reglin_core.py?v=20261226-1')).text();
     pyodide.runPython(fonte);
-    statusEl.textContent = 'Pronto. Envie um CSV, cole os dados ou use o exemplo sintético.';
+    statusEl.textContent = 'Pronto. Envie um CSV ou planilha .xlsx, cole os dados ou use o exemplo sintético.';
   } catch (e) {
     statusEl.textContent = 'Erro ao carregar o ambiente Python: ' + e;
   }
 }
 iniciar();
+let tratarXlsx = null;
+if (window.RegLinXlsx) {
+  window.RegLinXlsx.iniciarImportacaoXlsx({
+    document,
+    status: texto => { statusEl.textContent = texto; },
+    aplicar: texto => { csvEl.value = texto; desenharHipoteses(); },
+    aoEscolherArquivo: fn => { tratarXlsx = fn; }
+  });
+}
 document.getElementById('arquivo').addEventListener('change', async (ev) => {
   const arquivo = ev.target.files[0];
-  if (arquivo) { csvEl.value = await arquivo.text(); desenharHipoteses(); }
+  if (!arquivo) return;
+  if (tratarXlsx && await tratarXlsx(arquivo)) return;
+  csvEl.value = await arquivo.text(); desenharHipoteses();
 });
 document.getElementById('exemplo').addEventListener('click', () => {
   if (!pyodide) return;
@@ -354,6 +380,11 @@ function opcoesAtuais() {
 }
 document.getElementById('calcular').addEventListener('click', async () => {
   if (!pyodide) { statusEl.textContent = 'Ambiente ainda carregando...'; return; }
+  const painelXlsx = document.getElementById('importacao-xlsx');
+  if (painelXlsx && painelXlsx.dataset.pendente) {
+    statusEl.textContent = 'Confira o mapeamento da planilha e clique em Usar dados importados antes de calcular.';
+    return;
+  }
   if (!csvEl.value.trim()) { statusEl.textContent = 'Informe os dados primeiro.'; return; }
   const botao = document.getElementById('calcular');
   botao.disabled = true;
@@ -751,7 +782,7 @@ function mostrar(r, rolar = true) {
     : `<p>Box-Cox contínuo indisponível: ${esc(r.boxcox_continuo.motivo)}.</p>`;
   document.getElementById('saida').innerHTML = `
     ${r.modelo_inservivel ? painelTrava(r) : ''}
-    <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; numeração dos dados ${r.numeracao.origem === 'coluna' ? `preservada da coluna <code>${esc(r.numeracao.nome_coluna)}</code> do CSV` : 'atribuída 1..n na ordem de entrada (CSV sem coluna de identificação)'} — é esse identificador que aparece nos sinalizados e nos gráficos, para o saneamento ser verificável registro a registro; ${r.combinacoes_avaliadas} combinações válidas avaliadas (${r.busca_exaustiva ? 'busca exaustiva' : 'amostra determinística de combinações, teto do notebook'}; transformações permitidas: ${r.tipos_permitidos.join(', ')}${r.excluidos.length ? '; retirados no saneamento: ' + r.excluidos.map(esc).join(', ') : ''}). Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
+    <p>Amostra com <strong>${r.n} dados</strong> e ${r.k} variáveis; numeração dos dados ${r.numeracao.origem === 'coluna' ? `preservada da coluna <code>${esc(r.numeracao.nome_coluna)}</code> da entrada` : 'atribuída 1..n na ordem de entrada (sem coluna de identificação)'} — é esse identificador que aparece nos sinalizados e nos gráficos, para o saneamento ser verificável registro a registro; ${r.combinacoes_avaliadas} combinações válidas avaliadas (${r.busca_exaustiva ? 'busca exaustiva' : 'amostra determinística de combinações, teto do notebook'}; transformações permitidas: ${r.tipos_permitidos.join(', ')}${r.excluidos.length ? '; retirados no saneamento: ' + r.excluidos.map(esc).join(', ') : ''}). Micronumerosidade n ≥ 3(k+1): <strong>${r.micronumerosidade_ok ? 'atendida' : 'NÃO atendida'}</strong>.</p>
     <h3>Modelos com maior R²: escolha do avaliador</h3>
     <p>União dos top 10 do notebook: <strong>R² da estimativa</strong>, <strong>R² da regressão</strong>, <strong>nota combinada</strong> (postos de significância + R² + amplitude), <strong>melhor significância</strong> e <strong>menor amplitude do IC de 80%</strong>, ordenada pelo R² da estimativa. ${r.modelos_que_atendem_criterios} modelos atendem aos limites padrão do notebook (R² da estimativa ≥ 0,60, pior significância ≤ 10%, amplitude ≤ 30%). Em avaliação não se usa PRESS como critério, inclusive pelo tamanho da amostra. Clique em <strong>Usar</strong> para recalcular diagnósticos, gráficos, intervalo, arbítrio e bootstrap no modelo escolhido.</p>
     <div class="rolagem"><table>
